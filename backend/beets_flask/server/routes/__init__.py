@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from beets_flask.server.responses import JSONResponse
 
 from .art_preview import art_router
+from .auth import auth_router
 from .config import config_router
 from .db_models import register_state_models
 from .exception import register_exception_handlers
@@ -31,6 +32,7 @@ def register_routes(app: FastAPI) -> None:
 
     for router in (
         art_router,
+        auth_router,
         config_router,
         file_upload_router,
         inbox_router,
