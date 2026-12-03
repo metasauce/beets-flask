@@ -10,6 +10,20 @@ from beets_flask.disk import Folder
 
 from ..test_flows import SendStatusMockMixin
 
+
+async def test_refresh_cache_response_is_plain_text(client, monkeypatch):
+    async def clear_cache():
+        pass
+
+    monkeypatch.setattr(
+        "beets_flask.server.routes.inbox.trigger_clear_cache", clear_cache
+    )
+    response = await client.post("/api_v1/inbox/tree/refresh")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.content == b"Ok"
+
 if TYPE_CHECKING:
     from pathlib import Path
 

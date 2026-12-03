@@ -17,7 +17,8 @@ from tests.mixins.database import IsolatedBeetsLibraryMixin
 
 if TYPE_CHECKING:
     from beets.library import Album
-    from quart.typing import TestClientProtocol as Client
+
+    from tests.conftest import AsyncTestClient as Client
 
 # ----------------------------------- Artist --------------------------------- #
 

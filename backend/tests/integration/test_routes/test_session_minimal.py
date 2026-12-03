@@ -18,9 +18,10 @@ from tests.mixins.database import IsolatedDBMixin
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from quart import Response
-    from quart.typing import TestClientProtocol as Client
     from sqlalchemy.orm import Session
+
+    from tests.conftest import AsyncTestClient as Client
+    from tests.conftest import AsyncTestResponse as Response
 
 
 class Candidate(TypedDict):

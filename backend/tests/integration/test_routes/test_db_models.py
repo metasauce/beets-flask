@@ -14,8 +14,9 @@ from tests.mixins.database import IsolatedDBMixin
 from tests.unit.test_importer.test_states import get_album_match
 
 if TYPE_CHECKING:
-    from quart.typing import TestClientProtocol as Client
     from sqlalchemy.orm import Session
+
+    from tests.conftest import AsyncTestClient as Client
 
 
 @pytest.fixture
