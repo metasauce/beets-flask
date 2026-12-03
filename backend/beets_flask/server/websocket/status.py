@@ -6,12 +6,13 @@ a preview is finished.
 
 from __future__ import annotations
 
+import json as std_json
 from dataclasses import dataclass
 from functools import wraps
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Concatenate, Literal, ParamSpec, TypeVar
 
 import socketio
-from quart import json
 
 from beets_flask.database import db_session_factory
 from beets_flask.database.models.states import FolderInDb
@@ -23,6 +24,7 @@ from beets_flask.server.exceptions import (
     SerializedException,
     to_serialized_exception,
 )
+from beets_flask.server.responses import JSONEncoder
 
 from . import sio
 from .errors import sio_catch_exception
@@ -115,7 +117,11 @@ async def send_status_update(
     # redis workers which do not have access to the sio instance.
     # See /status/update sio endpoint above for how this is handled
     # on the server.
-    # By providing the json module via quart, we reuse our custom json encoder.
+    # Use the same custom encoder as HTTP responses for event payloads.
+    json = SimpleNamespace(
+        dumps=lambda value, **kwargs: std_json.dumps(value, cls=JSONEncoder, **kwargs),
+        loads=std_json.loads,
+    )
     client = socketio.AsyncClient(json=json)
     # FIXME: Static URL is difficult to maintain and testing does not work
     # with this setup. We need to find a way to make this dynamic.

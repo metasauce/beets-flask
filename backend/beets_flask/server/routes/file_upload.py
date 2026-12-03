@@ -6,17 +6,19 @@ from pathlib import Path
 from urllib.parse import unquote_plus
 
 import aiofiles
-from quart import Blueprint, jsonify, request
+from fastapi import APIRouter
 
 from beets_flask.config import get_config
 from beets_flask.logger import log
+from beets_flask.server.context import request
 from beets_flask.server.exceptions import InvalidUsageError
+from beets_flask.server.responses import JSONResponse
 from beets_flask.watchdog.inbox import get_inbox_folders
 
-file_upload_bp = Blueprint("file_upload", __name__, url_prefix="/file_upload")
+file_upload_router = APIRouter(prefix="/file_upload")
 
 
-@file_upload_bp.route("/validate", methods=["POST"])
+@file_upload_router.api_route("/validate", methods=["POST"])
 async def validate():
     """Pre-validate headers for upload.
 
@@ -27,10 +29,10 @@ async def validate():
     """
     _get_filename_and_dir()
 
-    return jsonify({"status": "ok"}), 200
+    return JSONResponse({"status": "ok"}, status_code=200)
 
 
-@file_upload_bp.route("/", methods=["POST"])
+@file_upload_router.api_route("/", methods=["POST"])
 async def upload():
     """Handle file upload.
 
@@ -49,7 +51,7 @@ async def upload():
     # upload to temp location with 1 hour timeout
     async with timeout(60 * 60):
         async with aiofiles.open(temp_path / filename, "wb") as f:
-            async for chunk in request.body:
+            async for chunk in request.stream():
                 await f.write(chunk)
 
     # move to final location

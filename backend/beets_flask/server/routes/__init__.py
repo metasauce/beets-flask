@@ -1,35 +1,39 @@
-from quart import Blueprint, Quart
+"""Compose the API and frontend routers without changing their URL prefixes."""
 
-from .art_preview import art_blueprint
-from .config import config_bp
+from fastapi import APIRouter, FastAPI
+
+from .art_preview import art_router
+from .config import config_router
 from .db_models import register_state_models
-from .exception import error_bp
-from .file_upload import file_upload_bp
-from .frontend import frontend_bp
-from .inbox import inbox_bp
-from .library import library_bp
-from .monitor import monitor_bp
+from .exception import error_router
+from .file_upload import file_upload_router
+from .frontend import frontend_router
+from .inbox import inbox_router
+from .library import library_router
+from .monitor import monitor_router
 
-backend_bp = Blueprint("backend", __name__, url_prefix="/api_v1")
+backend_router = APIRouter(prefix="/api_v1")
 
-# Register all backend blueprints
-backend_bp.register_blueprint(art_blueprint)
-backend_bp.register_blueprint(config_bp)
-backend_bp.register_blueprint(error_bp)
-backend_bp.register_blueprint(file_upload_bp)
-backend_bp.register_blueprint(frontend_bp)
-backend_bp.register_blueprint(inbox_bp)
-backend_bp.register_blueprint(library_bp)
-backend_bp.register_blueprint(monitor_bp)
+for router in (
+    art_router,
+    config_router,
+    error_router,
+    file_upload_router,
+    inbox_router,
+    library_router,
+    monitor_router,
+):
+    backend_router.include_router(router)
 
 
-def register_routes(app: Quart):
-    # Register database state models
-    # to api blueprint i.e. /api_v1/session, /api_v1/task & /api_v1/candidate
-    register_state_models(backend_bp)
-
-    app.register_blueprint(backend_bp)
-    app.register_blueprint(frontend_bp)
+def register_routes(app: FastAPI) -> None:
+    """Install API routes and preserve both historical frontend mounts."""
+    register_state_models(backend_router)
+    # The Quart frontend blueprint was nested under /api_v1 and also registered at
+    # the root. Keep both paths for existing clients and the SPA deployment.
+    backend_router.include_router(frontend_router)
+    app.include_router(backend_router)
+    app.include_router(frontend_router)
 
 
 __all__ = ["register_routes"]

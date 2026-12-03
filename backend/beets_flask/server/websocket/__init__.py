@@ -40,9 +40,13 @@ sio: TypedAsyncServer = cast(
 )
 
 
-def register_socketio(app):
-    app.asgi_app = socketio.ASGIApp(sio, app.asgi_app, socketio_path="/socket.io")
+def register_socketio() -> None:
+    """Register namespaces and optional terminal handlers on the shared server.
 
+    Quart previously wrapped its mutable ``asgi_app`` here. FastAPI is wrapped by
+    ``socketio.ASGIApp`` in ``server.app`` instead, so this function only attaches
+    event handlers and keeps the existing Socket.IO protocol configuration.
+    """
     # Register all socketio namespaces
     from .status import register_status
 

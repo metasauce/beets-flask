@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
 
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, scoped_session, sessionmaker
@@ -12,43 +11,26 @@ from beets_flask.logger import log
 
 from .models import Base
 
-if TYPE_CHECKING:
-    from quart import Quart
-
 engine: Engine | None = None
 session_factory: scoped_session[Session]
 
 
-def setup_database(app: Quart | None = None) -> None:
-    """Set up the database connection and session factory for the FLask application.
+def setup_database() -> None:
+    """Initialize the engine and scoped session factory from server config.
 
-    This function initializes the global `engine` and `session_factory` variables
-    using the database URI specified in the application's configuration. It also
-    sets up a teardown hook to gracefully close the database session when the
-    application context is torn down.
-
-    Args:
-        app (Quart): The Quart application instance.
-
-    Returns:
-    -------
-        None
-
+    Quart previously accepted the app here so it could register a
+    ``teardown_appcontext`` callback. FastAPI's request middleware now removes the
+    scoped session after each request; this function only configures the database
+    and applies the optional startup reset.
     """
     _setup_factory()
     if get_flask_config()["RESET_DB_ON_START"]:
         log.warning("Resetting database due to RESET_DB=True in config")
         _reset_database()
 
-    if app is not None:
-        # Gracefully shutdown the database session, if launched
-        # from within a Flask app context.
-        @app.teardown_appcontext
-        def shutdown_session(exception=None) -> None:
-            session_factory.remove()
-
 
 def _setup_factory():
+    """Create the shared SQLAlchemy engine and request-scoped session factory."""
     global engine
     global session_factory
 

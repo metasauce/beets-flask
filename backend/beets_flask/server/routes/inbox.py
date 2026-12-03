@@ -7,8 +7,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
 
 from cachetools import Cache
-from quart import Blueprint, jsonify, request
+from fastapi import APIRouter
 from sqlalchemy import func, select
+from starlette.responses import PlainTextResponse
 
 from beets_flask.database import db_session_factory
 from beets_flask.database.models.states import FolderInDb, SessionStateInDb
@@ -21,7 +22,9 @@ from beets_flask.disk import (
 )
 from beets_flask.importer.progress import Progress
 from beets_flask.logger import log
+from beets_flask.server.context import request
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
+from beets_flask.server.responses import JSONResponse
 from beets_flask.server.utility import (
     pop_folder_params,
 )
@@ -36,10 +39,10 @@ from beets_flask.watchdog.inbox import (
 if TYPE_CHECKING:
     from datetime import datetime
 
-inbox_bp = Blueprint("inbox", __name__, url_prefix="/inbox")
+inbox_router = APIRouter(prefix="/inbox")
 
 
-@inbox_bp.route("/tree", methods=["GET"])
+@inbox_router.api_route("/tree", methods=["GET"])
 async def get_tree():
     """Get all paths inside the inbox folder(s)."""
 
@@ -50,10 +53,10 @@ async def get_tree():
     for folder in inbox_folders:
         folders.append(path_to_folder(folder, subdirs=False))
 
-    return jsonify(folders)
+    return JSONResponse(folders)
 
 
-@inbox_bp.route("/folder", methods=["POST"])
+@inbox_router.api_route("/folder", methods=["POST"])
 async def get_folder():
     """Get the folder structure for a given inbox folder.
 
@@ -133,17 +136,17 @@ async def get_folder():
             status_code=404,
         )
 
-    return jsonify(folder)
+    return JSONResponse(folder)
 
 
-@inbox_bp.route("/tree/refresh", methods=["POST"])
+@inbox_router.api_route("/tree/refresh", methods=["POST"])
 async def refresh_cache():
     """Clear the cache for the path_to_dict function."""
     await trigger_clear_cache()
-    return "Ok"
+    return PlainTextResponse("Ok")
 
 
-@inbox_bp.route("/delete", methods=["DELETE"])
+@inbox_router.api_route("/delete", methods=["DELETE"])
 async def delete():
     """Remove all folders provided in the request body via folder_paths.
 
@@ -202,7 +205,7 @@ async def delete():
     # Clear the cache for the deleted folders
     await trigger_clear_cache()
 
-    return jsonify(
+    return JSONResponse(
         {
             "deleted": [f.full_path for f in folders],
             "hashes": [f.hash for f in folders],
@@ -231,7 +234,7 @@ class InboxStats(TypedDict):
     last_created: datetime | None
 
 
-@inbox_bp.route("/stats", methods=["GET"])
+@inbox_router.api_route("/stats", methods=["GET"])
 async def stats_for_all():
     """Get the stats for all inbox folders.
 
@@ -243,7 +246,7 @@ async def stats_for_all():
     """
     folders = get_inbox_folders()
     stats = await asyncio.gather(*(compute_stats(f) for f in folders))
-    return jsonify(stats)
+    return JSONResponse(stats)
 
 
 async def compute_stats(folder: str):
