@@ -6,14 +6,16 @@ Split artists by separators, and do some basic aggregation.
 import re
 
 import polars as pl
-from quart import Blueprint, Response
+from fastapi import APIRouter
+from starlette.responses import Response
 
 from beets_flask.config import get_config
 from beets_flask.server.exceptions import NotFoundError
+from beets_flask.server.responses import JSONResponse
 
 from . import g
 
-artists_bp = Blueprint("artists", __name__)
+artists_router = APIRouter()
 
 
 # TODOs:
@@ -129,8 +131,8 @@ def get_artists_polars(table: str, artist: str | None = None) -> pl.LazyFrame:
 
 
 # TODO: Pagination strategy
-@artists_bp.route("/artists/<path:artist_name>", methods=["GET"])
-@artists_bp.route("/artists", methods=["GET"], defaults={"artist_name": None})
+@artists_router.api_route("/artists/{artist_name:path}", methods=["GET"])
+@artists_router.api_route("/artists", methods=["GET"])
 async def all_artists(artist_name: str | None = None):
     """Get all artists from the database.
 
@@ -181,7 +183,7 @@ async def all_artists(artist_name: str | None = None):
         if artists.is_empty():
             raise NotFoundError(f"Artist '{artist_name}' not found.")
         else:
-            return artists.row(0, named=True), 200
+            return JSONResponse(artists.row(0, named=True), status_code=200)
     # TODO: We serialize as records here it might be better to have a
     # different structure as we send quite a bit of data
-    return Response(artists.write_json(), mimetype="application/json")
+    return Response(artists.write_json(), media_type="application/json")

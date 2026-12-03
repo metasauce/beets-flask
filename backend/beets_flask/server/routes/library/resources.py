@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import datetime
+import json
 import os
 from dataclasses import dataclass
 from functools import wraps
@@ -25,11 +26,14 @@ from beets import util as beets_util
 from beets.dbcore import Model, Query, Results
 from beets.dbcore.sort import Sort
 from beets.library import Album, Item, Library, parse_query_string
-from quart import Blueprint, Response, abort, json, jsonify, request
+from fastapi import APIRouter
+from starlette.exceptions import HTTPException
 
 from beets_flask.config import get_config
 from beets_flask.logger import log
+from beets_flask.server.context import request
 from beets_flask.server.exceptions import NotFoundError
+from beets_flask.server.responses import JSONResponse
 from beets_flask.server.routes.exception import InvalidUsageError
 from beets_flask.server.utility import pop_query_param
 
@@ -39,8 +43,10 @@ if TYPE_CHECKING:
     # For type hinting the global g object
     from collections.abc import Awaitable, Callable, Sequence
 
+    from starlette.responses import Response
 
-resource_bp = Blueprint("resource", __name__)
+
+resource_router = APIRouter()
 
 
 T = TypeVar("T", bound=Item | Album)
@@ -91,16 +97,16 @@ def resource_query[T: Item | Album](
 
             if method == "DELETE":
                 delete_entities(entities, delete_files())
-                return jsonify({"deleted": True})
+                return JSONResponse({"deleted": True})
             elif method == "PATCH" and patchable:
                 entities = update_entities(entities, await request.get_json())
             elif method == "GET":
                 pass
             else:
-                return abort(405)
+                raise HTTPException(status_code=405)
 
             # Return the entities
-            return jsonify(
+            return JSONResponse(
                 [
                     _rep(
                         entity,
@@ -135,16 +141,16 @@ def resource[T: Item | Album](
 
             if method == "DELETE":
                 delete_entities([entity], delete_files())
-                return jsonify({"deleted": True})
+                return JSONResponse({"deleted": True})
             elif method == "PATCH":
                 entity = update_entities([entity], await request.get_json())[0]
             elif method == "GET":
                 pass
             else:
-                return abort(405)
+                raise HTTPException(status_code=405)
 
             # Return the entity
-            return jsonify(
+            return JSONResponse(
                 _rep(
                     entity,
                     expand=expanded_response(),
@@ -160,7 +166,7 @@ def resource[T: Item | Album](
 # ---------------------------------- Albums ---------------------------------- #
 
 
-@resource_bp.route("/album/<int:id>", methods=["GET", "DELETE", "PATCH"])
+@resource_router.api_route("/album/{id:int}", methods=["GET", "DELETE", "PATCH"])
 @resource(Album, patchable=False)
 async def album(id: int):
     item = g.lib.get_album(id)
@@ -169,7 +175,7 @@ async def album(id: int):
     return item
 
 
-@resource_bp.route("/album/bf_id/<string:bf_id>", methods=["GET"])
+@resource_router.api_route("/album/bf_id/{bf_id}", methods=["GET"])
 @resource(Album, patchable=False)
 async def album_by_bf_id(bf_id: str):
     """Get album by beets flask import id.
@@ -191,8 +197,8 @@ async def album_by_bf_id(bf_id: str):
     return album
 
 
-@resource_bp.route("/albums", methods=["GET"], defaults={"query": ""})
-@resource_bp.route("/albums/<path:query>", methods=["GET"])
+@resource_router.api_route("/albums", methods=["GET"])
+@resource_router.api_route("/albums/{query:path}", methods=["GET"])
 async def all_albums(query: str = ""):
     """Get all albums in the library.
 
@@ -245,7 +251,7 @@ async def all_albums(query: str = ""):
         cursor.last_id = str(last_album.id)
         next_url = f"{request.path}?cursor={cursor.to_string()}&n_items={n_items}"
 
-    return jsonify(
+    return JSONResponse(
         {
             "albums": [_rep(album, expand=False, minimal=True) for album in albums],
             "next": next_url,
@@ -256,7 +262,7 @@ async def all_albums(query: str = ""):
 
 # Artists are handled slightly differently, as they are not a beets model but can be
 # derived from the items.
-@resource_bp.route("/artist/<path:artist_name>/albums", methods=["GET"])
+@resource_router.api_route("/artist/{artist_name:path}/albums", methods=["GET"])
 async def albums_by_artist(artist_name: str):
     """Get all items for a specific artist."""
     log.debug(f"Album query for artist '{artist_name}'")
@@ -270,7 +276,7 @@ async def albums_by_artist(artist_name: str):
     expanded = expanded_response()
     minimal = minimal_response()
 
-    return jsonify(
+    return JSONResponse(
         [
             _rep(g.lib.get_album(row[0]), expand=expanded, minimal=minimal)
             for row in rows
@@ -281,7 +287,7 @@ async def albums_by_artist(artist_name: str):
 # ----------------------------------- Items ---------------------------------- #
 
 
-@resource_bp.route("/item/<int:id>", methods=["GET", "DELETE", "PATCH"])
+@resource_router.api_route("/item/{id:int}", methods=["GET", "DELETE", "PATCH"])
 @resource(Item, patchable=True)
 async def item(id: int):
     item = g.lib.get_item(id)
@@ -291,8 +297,8 @@ async def item(id: int):
     return item
 
 
-@resource_bp.route("/items", methods=["GET"], defaults={"query": ""})
-@resource_bp.route("/items/<path:query>", methods=["GET"])
+@resource_router.api_route("/items", methods=["GET"])
+@resource_router.api_route("/items/{query:path}", methods=["GET"])
 async def all_items(query: str = ""):
     """Get all items in the library.
 
@@ -344,7 +350,7 @@ async def all_items(query: str = ""):
         cursor.last_id = str(last_item.id)
         next_url = f"{request.path}?cursor={cursor.to_string()}&n_items={n_items}"
 
-    return jsonify(
+    return JSONResponse(
         {
             "items": [_rep(item, expand=False, minimal=True) for item in items],
             "next": next_url,
@@ -355,7 +361,7 @@ async def all_items(query: str = ""):
 
 # Items by artist are handled slightly differently, as they are not a beets
 # model but can be derived from the items.
-@resource_bp.route("/artist/<path:artist_name>/items", methods=["GET"])
+@resource_router.api_route("/artist/{artist_name:path}/items", methods=["GET"])
 async def items_by_artist(artist_name: str):
     """Get all items for a specific artist."""
     log.debug(f"Item query for artist '{artist_name}'")
@@ -369,7 +375,7 @@ async def items_by_artist(artist_name: str):
     expanded = expanded_response()
     minimal = minimal_response()
 
-    return jsonify(
+    return JSONResponse(
         [_rep(g.lib.get_item(row[0]), expand=expanded, minimal=minimal) for row in rows]
     )
 

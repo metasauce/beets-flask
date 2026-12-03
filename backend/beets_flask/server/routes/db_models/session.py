@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
-from quart import Response, jsonify, request
 from rq.job import Job
 from sqlalchemy import func, select
 from sqlalchemy.orm import aliased
@@ -28,11 +27,13 @@ from beets_flask.database.models.states import (
 )
 from beets_flask.importer.progress import FolderStatus, Progress
 from beets_flask.logger import log
+from beets_flask.server.context import request
 from beets_flask.server.exceptions import (
     InvalidUsageError,
     NotFoundError,
     SerializedException,
 )
+from beets_flask.server.responses import JSONResponse
 from beets_flask.server.utility import (
     pop_extra_meta,
     pop_folder_params,
@@ -40,9 +41,13 @@ from beets_flask.server.utility import (
 )
 from beets_flask.server.websocket.status import FolderStatusUpdate, JobStatusUpdate
 
-from .base import ModelAPIBlueprint
+from .base import ModelAPIRouter
 
-__all__ = ["MinimalSession", "SessionAPIBlueprint"]
+if TYPE_CHECKING:
+    from starlette.responses import Response
+
+
+__all__ = ["MinimalSession", "SessionAPIRouter"]
 
 
 class MinimalBestCandidateInfo(TypedDict):
@@ -75,19 +80,19 @@ class MinimalSession(TypedDict):
     best_candidate: MinimalBestCandidateInfo
 
 
-class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
+class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
     def __init__(self):
         super().__init__(SessionStateInDb, url_prefix="/session")
 
     def _register_routes(self) -> None:
-        """Register the routes for the blueprint."""
+        """Register the routes for the session router."""
         super()._register_routes()
-        self.blueprint.route("/full", methods=["GET"])(self.get_full)
-        self.blueprint.route("/status", methods=["GET"])(self.get_status)
-        self.blueprint.route("/minimal", methods=["GET"])(self.get_minimal)
+        self.router.api_route("/full", methods=["GET"])(self.get_full)
+        self.router.api_route("/status", methods=["GET"])(self.get_status)
+        self.router.api_route("/minimal", methods=["GET"])(self.get_minimal)
 
-        self.blueprint.route("/enqueue", methods=["POST"])(self.enqueue)
-        self.blueprint.route("/add_candidates", methods=["POST"])(self.add_candidates)
+        self.router.api_route("/enqueue", methods=["POST"])(self.enqueue)
+        self.router.api_route("/add_candidates", methods=["POST"])(self.add_candidates)
 
     async def get_full(self):
         """Returns the most recent session state for a given folder hash or path.
@@ -129,7 +134,7 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
 
             mapper = SessionStateMapper(want_to_serialize=True)
             live_state = mapper.from_db(item, Context())
-            return jsonify(live_state.serialize())
+            return JSONResponse(live_state.serialize())
 
     async def get_minimal(self) -> Response:
         """Get minimal chip info for given folder(s).
@@ -268,7 +273,7 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
                         ),
                     )
 
-            return jsonify(data)
+            return JSONResponse(data)
 
     async def enqueue(self):
         """Start a new session or enqueue a job for an existing session.
@@ -303,7 +308,7 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
                 )
             )
 
-        return jsonify(
+        return JSONResponse(
             JobStatusUpdate(
                 message=f"{len(jobs)} added as kind: {kind}",
                 num_jobs=len(jobs),
@@ -364,7 +369,7 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
             **params,
         )
 
-        return jsonify(
+        return JSONResponse(
             JobStatusUpdate(
                 message=f"searching_candidates for {folder_path} folders",
                 num_jobs=1,
@@ -433,7 +438,7 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
                 FolderStatusUpdate(path=str(path), hash=hash, status=status, exc=exc)
             )
 
-        return jsonify(stats)
+        return JSONResponse(stats)
 
 
 def _get_folder_status_from_db(

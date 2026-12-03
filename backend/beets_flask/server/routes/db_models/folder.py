@@ -4,10 +4,10 @@ from beets_flask.database import db_session_factory
 from beets_flask.database.models import FolderInDb, SessionStateInDb, TaskStateInDb
 from beets_flask.server.exceptions import NotFoundError
 
-from .base import ModelAPIBlueprint
+from .base import ModelAPIRouter
 
 
-class FolderAPIBlueprint(ModelAPIBlueprint[FolderInDb]):
+class FolderAPIRouter(ModelAPIRouter[FolderInDb]):
     def __init__(self):
         super().__init__(
             model=FolderInDb,
@@ -17,7 +17,7 @@ class FolderAPIBlueprint(ModelAPIBlueprint[FolderInDb]):
     def _register_routes(self):
         super()._register_routes()
         # Register any additional routes specific to Folder here
-        self.blueprint.route("/by_task/<gui_id>", methods=["GET"])(self.get_by_taskid)
+        self.router.api_route("/by_task/{gui_id}", methods=["GET"])(self.get_by_taskid)
 
     async def get_by_taskid(self, gui_id: str):
         """Get a folder by an import gui id.

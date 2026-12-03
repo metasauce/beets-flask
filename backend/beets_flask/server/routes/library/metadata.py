@@ -9,7 +9,7 @@ import os
 from typing import TYPE_CHECKING
 
 from beets import util as beets_util
-from quart import Blueprint
+from fastapi import APIRouter
 from tinytag import TinyTag
 
 from beets_flask.server.exceptions import IntegrityError, NotFoundError
@@ -21,13 +21,13 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-metadata_bp = Blueprint("metadata", __name__)
+metadata_router = APIRouter()
 
 
-__all__ = ["metadata_bp"]
+__all__ = ["metadata_router"]
 
 
-@metadata_bp.route("/item/<int:item_id>/metadata", methods=["GET"])
+@metadata_router.api_route("/item/{item_id:int}/metadata", methods=["GET"])
 async def item_metadata(item_id: int):
     # Item from beets library
     # FIXME: The following should be made into a common function
@@ -46,7 +46,7 @@ async def item_metadata(item_id: int):
     return _get_metadata(item_path)
 
 
-@metadata_bp.route("/file/<string:filepath>/metadata", methods=["GET"])
+@metadata_router.api_route("/file/{filepath}/metadata", methods=["GET"])
 async def file_metadata(filepath: str):
     """Get metadata for a file given its path.
 

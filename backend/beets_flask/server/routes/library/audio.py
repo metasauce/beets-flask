@@ -16,14 +16,15 @@ import numpy as np
 from beets import util as beets_util
 from cachetools import Cache, TTLCache
 from cachetools.keys import hashkey
-from quart import Blueprint, Response
+from fastapi import APIRouter
+from starlette.responses import Response, StreamingResponse
 
 from beets_flask.logger import log
 from beets_flask.server.exceptions import IntegrityError, NotFoundError
 
 from . import g
 
-audio_bp = Blueprint("audio", __name__)
+audio_router = APIRouter()
 
 if TYPE_CHECKING:
     # For type hinting the global g object
@@ -36,7 +37,7 @@ transcode_cache: Cache[Hashable, Any] = TTLCache(
 peaks_cache: Cache[Hashable, Any] = TTLCache(maxsize=128, ttl=60 * 60)  # 1 hour cache
 
 
-@audio_bp.route("/item/<int:item_id>/audio", methods=["GET"])
+@audio_router.api_route("/item/{item_id:int}/audio", methods=["GET"])
 async def item_audio(item_id: int):
     """Get the raw item data.
 
@@ -53,13 +54,13 @@ async def item_audio(item_id: int):
         )
 
     it = await transcode_to_webm(item_path)
-    return Response(
+    return StreamingResponse(
         cached_async_iterator(item_path, it, transcode_cache),
-        mimetype="audio/webm",
+        media_type="audio/webm",
     )
 
 
-@audio_bp.route("/item/<int:item_id>/audio/peaks", methods=["GET"])
+@audio_router.api_route("/item/{item_id:int}/audio/peaks", methods=["GET"])
 async def item_audio_peaks(item_id: int):
     """Get the raw item data.
 
@@ -78,7 +79,7 @@ async def item_audio_peaks(item_id: int):
     peaks = await audio_peaks_cached(item_path)
     return Response(
         peaks.tobytes(),
-        mimetype="application/octet-stream",
+        media_type="application/octet-stream",
     )
 
 

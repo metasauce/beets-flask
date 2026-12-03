@@ -1,30 +1,32 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, TypeVar
 
-from quart import Blueprint, request
+from fastapi import APIRouter
 from sqlalchemy import select
 
 from beets_flask.database import db_session_factory
 from beets_flask.database.models.base import Base
+from beets_flask.server.context import request
+from beets_flask.server.responses import JSONResponse
 from beets_flask.server.routes.exception import InvalidUsageError
 from beets_flask.server.utility import pop_query_param
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-__all__ = ["ModelAPIBlueprint"]
+__all__ = ["ModelAPIRouter"]
 
 T = TypeVar("T", bound=Base)
 
 
-class ModelAPIBlueprint[T: Base]:
-    """Generic API blueprint for a model.
+class ModelAPIRouter[T: Base]:
+    """Generic API router for a model.
 
-    Any database model can be used with this blueprint. Allows
+    Any database model can be used with this router. Allows
     for easy CRUD operations on the model.
     """
 
-    blueprint: Blueprint
+    router: APIRouter
     model: type[T]
 
     def __init__(self, model: type[T], url_prefix: str | None = None):
@@ -33,19 +35,15 @@ class ModelAPIBlueprint[T: Base]:
             url_prefix = model.__name__.lower()
 
         self.model = model
-        self.blueprint = Blueprint(
-            url_prefix,
-            __name__,
-            url_prefix=url_prefix,
-        )
+        self.router = APIRouter(prefix=url_prefix)
 
         self._register_routes()
 
     def _register_routes(self) -> None:
-        """Register the routes for the blueprint."""
-        self.blueprint.route("/", methods=["GET"])(self.get_all)
-        self.blueprint.route("/id/<id>", methods=["GET"])(self.get_by_id)
-        self.blueprint.route("/id/<id>", methods=["DELETE"])(self.delete_by_id)
+        """Register the routes for this router."""
+        self.router.api_route("/", methods=["GET"])(self.get_all)
+        self.router.api_route("/id/{id}", methods=["GET"])(self.get_by_id)
+        self.router.api_route("/id/{id}", methods=["DELETE"])(self.delete_by_id)
 
     async def get_all(self):
         params = dict(request.args)
@@ -85,11 +83,15 @@ class ModelAPIBlueprint[T: Base]:
         with db_session_factory() as session:
             item = self.model.get_by(self.model.id == id, session=session)
             if not item:
-                return {"message": f"Item with id {id} not found"}, 200
+                return JSONResponse(
+                    {"message": f"Item with id {id} not found"}, status_code=200
+                )
             session.delete(item)
             session.commit()
 
-        return {"message": f"Item with id {id} deleted successfully"}, 200
+        return JSONResponse(
+            {"message": f"Item with id {id} deleted successfully"}, status_code=200
+        )
 
 
 # ------------------------------- Local Utility ------------------------------ #

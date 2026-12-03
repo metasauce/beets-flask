@@ -4,17 +4,18 @@ import asyncio
 from pathlib import Path
 from typing import TypedDict
 
-from quart import Blueprint, jsonify
+from fastapi import APIRouter
 
 from beets_flask.config import get_config
 from beets_flask.dir_size import dir_size
 from beets_flask.importer.types import BEETS_DB_MULTI_VALUE_DELIMITER
+from beets_flask.server.responses import JSONResponse
 
 from . import g
 
-stats_bp = Blueprint("stats", __name__)
+stats_router = APIRouter()
 
-__all__ = ["stats_bp"]
+__all__ = ["stats_router"]
 
 
 class LibraryStats(TypedDict):
@@ -31,7 +32,7 @@ class LibraryStats(TypedDict):
     runtime: int  # seconds
 
 
-@stats_bp.route("/stats", methods=["GET"])
+@stats_router.api_route("/stats", methods=["GET"])
 async def stats():
     """Get library statistics."""
 
@@ -85,4 +86,4 @@ async def stats():
         "runtime": items_stats[0][3] if items_stats[0][3] is not None else 0,
     }
 
-    return jsonify(ret)
+    return JSONResponse(ret)
