@@ -13,6 +13,7 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
 ]
 dependencies = [
+    "fastapi>=0.115.0",
     "quart>=0.20.0",
     "confuse>=2.0.1",
     "beets==2.14.0",
