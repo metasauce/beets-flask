@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from fastapi import APIRouter, Request
+from starlette.exceptions import HTTPException
 from starlette.responses import FileResponse
 
 frontend_router = APIRouter()
@@ -22,6 +23,11 @@ async def frontend_path(path: str, request: Request):
 
 async def reverse_proxy(request: Request, path: str):
     """Resolve a Vite build path while supporting frontend history routing."""
+    # API paths must never fall back to the SPA: an unknown endpoint is a 404,
+    # not index.html.
+    if request.url.path.startswith("/api_v1"):
+        raise HTTPException(status_code=404)
+
     # Unknown frontend paths are client-side routes, so serve index.html; known
     # static assets and logos continue to use their built files.
     if (
@@ -40,8 +46,6 @@ async def reverse_proxy(request: Request, path: str):
     root = Path(request.app.state.config["FRONTEND_DIST_DIR"])
     target = (root / path).resolve()
     if not target.is_relative_to(root.resolve()) or not target.is_file():
-        from starlette.exceptions import HTTPException
-
         raise HTTPException(status_code=404)
     response = FileResponse(target)
     response.headers["Cache-Control"] = "no-cache"
