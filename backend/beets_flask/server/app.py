@@ -7,7 +7,6 @@ from fastapi import FastAPI
 
 from ..config.server_config import ServerConfig, init_server_config
 from ..logger import log
-from .content_limit import ContentSizeLimitMiddleware
 from .responses import JSONResponse
 
 
@@ -25,6 +24,7 @@ def create_app(config: str | ServerConfig | None = None):
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        max_body_size=config.MAX_CONTENT_LENGTH,
     )
     app.state.config = config
 
@@ -53,5 +53,4 @@ def create_app(config: str | ServerConfig | None = None):
     log.debug("FastAPI app created!")
     # Keep Socket.IO's established protocol and mount it outside FastAPI so the
     # same ASGI server can dispatch both Socket.IO traffic and HTTP routes.
-    limited_app = ContentSizeLimitMiddleware(app, config.MAX_CONTENT_LENGTH)
-    return socketio.ASGIApp(sio, other_asgi_app=limited_app, socketio_path="/socket.io")
+    return socketio.ASGIApp(sio, other_asgi_app=app, socketio_path="/socket.io")

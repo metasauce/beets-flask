@@ -3,7 +3,7 @@ import { useMutation, UseMutationOptions } from '@tanstack/react-query';
 
 import { SerializedException } from '@/pythonTypes';
 
-import { APIError } from './common';
+import { APIError, HTTPError } from './common';
 
 export interface FileUploadProgress {
     name: string;
@@ -170,16 +170,25 @@ async function uploadFile(
                 console.log('File upload resolve');
                 resolve({ status: 'ok' });
             } else {
-                const json_error = req.response as SerializedException;
-                console.error('File upload error:', json_error);
-                reject(new APIError(json_error, req.status));
+                // A body limit or proxy error answers with plain text, so the XHR
+                // `responseType = 'json'` parser leaves `response` empty.
+                const json_error = req.response as SerializedException | null;
+                console.error('File upload error:', json_error ?? req.responseText);
+                reject(
+                    json_error
+                        ? new APIError(json_error, req.status)
+                        : new HTTPError(
+                              req.responseText || `Upload failed: ${req.status}`,
+                              req.status
+                          )
+                );
             }
         };
 
         req.onerror = () => {
-            const json_error = req.response as SerializedException;
+            // No response body at all: the transfer itself failed.
             console.error('File upload error:', req);
-            reject(new APIError(json_error, req.status));
+            reject(new HTTPError(`Upload failed: ${req.status}`, req.status));
         };
         req.send(file);
     });
