@@ -174,14 +174,6 @@ def _get_scrollback_buffer(lines: int = 500) -> list[str]:
         return []
 
 
-async def emit_cursor_position():
-    try:
-        x, y = _get_cursor_position()
-        await sio.emit("ptyCursorPosition", {"x": x, "y": y}, namespace="/terminal")
-    except Exception as e:
-        log.error(f"Error reading cursor position: {e}")
-
-
 def _get_cursor_position():
     """Get the cursor position."""
     cursor = pane.cmd("display-message", "-p", "#{cursor_x},#{cursor_y}").stdout

@@ -4,6 +4,8 @@ we need some of our settings in the frontend. proposed solution:
 fetch settings once from the backend on first page-load.
 """
 
+from pathlib import Path
+
 from fastapi import APIRouter
 
 from beets_flask.config import get_config
@@ -15,7 +17,7 @@ config_router = APIRouter(prefix="/config")
 def get_all():
     """Get nested dict representing the full (but redacted) beets config."""
     config = get_config()
-    return _serializable(config.beets_config.flatten(redact=True))
+    return config.beets_config.flatten(redact=True)
 
 
 @config_router.get("/")
@@ -34,22 +36,14 @@ def get_basic():
 
 @config_router.get("/yaml/beets")
 def get_raw_beets():
-    """Get the raw config yaml file."""
-    config = get_config()
-    path = config.get_beets_config_path()
-    with open(path) as f:
-        content = f.read()
-    return {"path": path, "content": content}
+    """Get the raw beets config yaml file."""
+    return _raw_config(get_config().get_beets_config_path())
 
 
 @config_router.get("/yaml")
 def get_raw():
     """Get the raw config yaml file for beets-flask."""
-    config = get_config()
-    path = config.get_beets_flask_config_path()
-    with open(path) as f:
-        content = f.read()
-    return {"path": path, "content": content}
+    return _raw_config(get_config().get_beets_flask_config_path())
 
 
 @config_router.post("/refresh")
@@ -70,15 +64,5 @@ def refresh():
     return {"status": "ok"}
 
 
-def _serializable(input):
-    """Convert bytes to str in a nested dictionary.
-
-    Recursion is used to handle nested dictionaries.
-    """
-    if isinstance(input, bytes):
-        return input.decode("utf-8")
-    elif isinstance(input, dict):
-        return {k: _serializable(v) for k, v in input.items()}
-    elif isinstance(input, list):
-        return [_serializable(element) for element in input]
-    return input
+def _raw_config(path: Path) -> dict:
+    return {"path": path, "content": Path(path).read_text()}

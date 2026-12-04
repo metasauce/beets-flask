@@ -16,7 +16,6 @@ from typing import (
     Literal,
     NotRequired,
     TypedDict,
-    TypeVar,
     cast,
 )
 
@@ -34,13 +33,85 @@ from beets_flask.server.utility import pop_query_param
 from ..deps import LibraryDep
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 
 resource_router = APIRouter()
 
 
-T = TypeVar("T", bound=Item | Album)
+def _page(
+    request: Request,
+    lib: Library,
+    fetch: Callable[..., Sequence[Item | Album]],
+    model: type[Item] | type[Album],
+    query: str,
+    key: str,
+    table: Literal["albums", "items"] = "albums",
+) -> dict[str, Any]:
+    """Page through ``model`` matching ``query``, returning a page and a cursor."""
+    log.debug(f"{key} query: {query}")
+    params = dict(request.query_params)
+
+    cursor = pop_query_param(params, "cursor", Cursor.from_string, None)
+    if cursor is None:
+        cursor = Cursor(
+            order_by_column=pop_query_param(params, "order_by", str, "added"),
+            order_by_direction=pop_query_param(params, "order_dir", str, "DESC"),
+            last_order_by_value=None,
+            last_id=None,
+        )
+    n_items = pop_query_param(params, "n_items", int, 50)
+
+    if len(params) > 0:
+        raise InvalidUsageError("Unexpected query parameters: , ".join(params.keys()))
+
+    paginated_query = PaginatedQuery(
+        cursor=cursor,
+        sub_query=parse_query_string(query, model),
+        n_items=n_items,
+        table=table,
+    )
+    entities = list(fetch(paginated_query, paginated_query))
+
+    next_url: str | None = None
+    total = paginated_query.total(lib)
+    if len(entities) == n_items and entities:
+        last = entities[-1]
+        cursor.last_order_by_value = str(getattr(last, cursor.order_by_column, None))
+        cursor.last_id = str(last.id)
+        next_url = f"{request.url.path}?cursor={cursor.to_string()}&n_items={n_items}"
+
+    return {
+        key: [_rep(entity, expand=False, minimal=True) for entity in entities],
+        "next": next_url,
+        "total": total,
+    }
+
+
+def _delete(entity: Item | Album, request: Request) -> dict[str, bool]:
+    """Delete one entity, with its files when ``?delete`` is set."""
+    delete_entities([entity], request.query_params.get("delete") is not None)
+    return {"deleted": True}
+
+
+def _by_artist(
+    request: Request,
+    lib: Library,
+    artist_name: str,
+    table: Literal["albums", "items"],
+    column: str,
+    get: Callable[[int], Item | Album | None],
+) -> list[Any]:
+    """Every entity of ``table`` whose ``column`` contains the artist."""
+    log.debug(f"{table} query for artist '{artist_name}'")
+    with lib.transaction() as tx:
+        rows = tx.query(
+            f"SELECT id FROM {table} WHERE instr({column}, ?) > 0", (artist_name,)
+        )
+
+    expanded = request.query_params.get("expand") is not None
+    minimal = request.query_params.get("minimal") is not None
+    return [_rep(get(row[0]), expand=expanded, minimal=minimal) for row in rows]
 
 
 def _resource_response(request: Request, entity: Item | Album) -> Any:
@@ -79,14 +150,8 @@ def album_get(
 
 
 @resource_router.delete("/album/{id:int}")
-def album_delete(
-    id: int,
-    request: Request,
-    lib: LibraryDep,
-):
-    delete_files = request.query_params.get("delete") is not None
-    delete_entities([_get_album(id, lib)], delete_files)
-    return {"deleted": True}
+def album_delete(id: int, request: Request, lib: LibraryDep):
+    return _delete(_get_album(id, lib), request)
 
 
 @resource_router.patch("/album/{id:int}")
@@ -126,92 +191,17 @@ def album_by_bf_id(
 
 @resource_router.get("/albums")
 @resource_router.get("/albums/{query:path}")
-def all_albums(
-    request: Request,
-    lib: LibraryDep,
-    query: str = "",
-):
-    """Get all albums in the library.
-
-    If a query is provided, it will be used to filter the albums.
-    """
-    log.debug(f"Album query: {query}")
-    params = dict(request.query_params)
-
-    cursor = pop_query_param(params, "cursor", Cursor.from_string, None)
-
-    if cursor is None:
-        order_by_column = pop_query_param(params, "order_by", str, "added")
-        order_by_direction = pop_query_param(params, "order_dir", str, "DESC")
-        cursor = Cursor(
-            order_by_column=order_by_column,
-            order_by_direction=order_by_direction,
-            last_order_by_value=None,
-            last_id=None,
-        )
-
-    n_items = pop_query_param(
-        params,
-        "n_items",
-        int,
-        50,  # Default number of items per page
-    )
-
-    if len(params) > 0:
-        raise InvalidUsageError("Unexpected query parameters: , ".join(params.keys()))
-
-    sub_query = parse_query_string(query, Album)
-
-    paginated_query = PaginatedQuery(
-        cursor=cursor,
-        sub_query=sub_query,
-        n_items=n_items,
-    )
-    albums = list(lib.albums(paginated_query, paginated_query))
-
-    # Update cursor
-    next_url: str | None = None
-
-    total = paginated_query.total(lib)
-    if len(albums) == n_items and len(albums) > 0:
-        last_album = albums[-1]
-
-        cursor.last_order_by_value = str(
-            getattr(last_album, cursor.order_by_column, None)
-        )
-        cursor.last_id = str(last_album.id)
-        next_url = f"{request.url.path}?cursor={cursor.to_string()}&n_items={n_items}"
-
-    return {
-        "albums": [_rep(album, expand=False, minimal=True) for album in albums],
-        "next": next_url,
-        "total": total,
-    }
+def all_albums(request: Request, lib: LibraryDep, query: str = ""):
+    """Get all albums in the library, optionally filtered by a beets query."""
+    return _page(request, lib, lib.albums, Album, query, "albums")
 
 
 # Artists are handled slightly differently, as they are not a beets model but can be
 # derived from the items.
 @resource_router.get("/artist/{artist_name:path}/albums")
-def albums_by_artist(
-    request: Request,
-    artist_name: str,
-    lib: LibraryDep,
-):
-    """Get all items for a specific artist."""
-    log.debug(f"Album query for artist '{artist_name}'")
-
-    with lib.transaction() as tx:
-        rows = tx.query(
-            "SELECT id FROM albums WHERE instr(albumartist, ?) > 0",
-            (artist_name,),
-        )
-
-    expanded = request.query_params.get("expand") is not None
-    minimal = request.query_params.get("minimal") is not None
-
-    return [
-        _rep(lib.get_album(row[0]), expand=expanded, minimal=minimal) for row in rows
-    ]
+def albums_by_artist(request: Request, artist_name: str, lib: LibraryDep):
+    """Get all albums of an artist."""
+    return _by_artist(request, lib, artist_name, "albums", "albumartist", lib.get_album)
 
 
 # ----------------------------------- Items ---------------------------------- #
@@ -227,14 +217,8 @@ def item_get(
 
 
 @resource_router.delete("/item/{id:int}")
-def item_delete(
-    id: int,
-    request: Request,
-    lib: LibraryDep,
-):
-    delete_files = request.query_params.get("delete") is not None
-    delete_entities([_get_item(id, lib)], delete_files)
-    return {"deleted": True}
+def item_delete(id: int, request: Request, lib: LibraryDep):
+    return _delete(_get_item(id, lib), request)
 
 
 @resource_router.patch("/item/{id:int}")
@@ -250,91 +234,17 @@ def item_patch(
 
 @resource_router.get("/items")
 @resource_router.get("/items/{query:path}")
-def all_items(
-    request: Request,
-    lib: LibraryDep,
-    query: str = "",
-):
-    """Get all items in the library.
-
-    If a query is provided, it will be used to filter the items.
-    """
-    log.debug(f"Item query: {query}")
-    params = dict(request.query_params)
-    cursor = pop_query_param(params, "cursor", Cursor.from_string, None)
-    if cursor is None:
-        order_by_column = pop_query_param(params, "order_by", str, "added")
-        order_by_direction = pop_query_param(params, "order_dir", str, "DESC")
-        cursor = Cursor(
-            order_by_column=order_by_column,
-            order_by_direction=order_by_direction,
-            last_order_by_value=None,
-            last_id=None,
-        )
-
-    n_items = pop_query_param(
-        params,
-        "n_items",
-        int,
-        50,  # Default number of items per page
-    )
-
-    if len(params) > 0:
-        raise InvalidUsageError("Unexpected query parameters: , ".join(params.keys()))
-
-    sub_query = parse_query_string(query, Item)
-
-    paginated_query = PaginatedQuery(
-        cursor=cursor,
-        sub_query=sub_query,
-        n_items=n_items,
-        table="items",
-    )
-    items = list(lib.items(paginated_query, paginated_query))
-
-    # Update cursor
-    next_url: str | None = None
-
-    total = paginated_query.total(lib)
-    if len(items) == n_items and len(items) > 0:
-        last_item = items[-1]
-
-        cursor.last_order_by_value = str(
-            getattr(last_item, cursor.order_by_column, None)
-        )
-        cursor.last_id = str(last_item.id)
-        next_url = f"{request.url.path}?cursor={cursor.to_string()}&n_items={n_items}"
-
-    return {
-        "items": [_rep(item, expand=False, minimal=True) for item in items],
-        "next": next_url,
-        "total": total,
-    }
+def all_items(request: Request, lib: LibraryDep, query: str = ""):
+    """Get all items in the library, optionally filtered by a beets query."""
+    return _page(request, lib, lib.items, Item, query, "items", table="items")
 
 
 # Items by artist are handled slightly differently, as they are not a beets
 # model but can be derived from the items.
 @resource_router.get("/artist/{artist_name:path}/items")
-def items_by_artist(
-    request: Request,
-    artist_name: str,
-    lib: LibraryDep,
-):
-    """Get all items for a specific artist."""
-    log.debug(f"Item query for artist '{artist_name}'")
-
-    with lib.transaction() as tx:
-        rows = tx.query(
-            "SELECT id FROM items WHERE instr(artist, ?) > 0",
-            (artist_name,),
-        )
-
-    expanded = request.query_params.get("expand") is not None
-    minimal = request.query_params.get("minimal") is not None
-
-    return [
-        _rep(lib.get_item(row[0]), expand=expanded, minimal=minimal) for row in rows
-    ]
+def items_by_artist(request: Request, artist_name: str, lib: LibraryDep):
+    """Get all items of an artist."""
+    return _by_artist(request, lib, artist_name, "items", "artist", lib.get_item)
 
 
 # ----------------------------------- Util ----------------------------------- #

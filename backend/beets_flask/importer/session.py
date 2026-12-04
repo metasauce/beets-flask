@@ -33,7 +33,7 @@ from collections import defaultdict
 from copy import deepcopy
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, TypedDict, TypeGuard, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, TypeVar
 
 from beets import autotag, plugins
 from beets.exceptions import UserError
@@ -162,16 +162,6 @@ class Search(TypedDict):
     search_name: str | None
 
 
-def _is_search(d: Any) -> TypeGuard[Search]:
-    """Check if the given dict is a Search object."""
-    return (
-        d is not None
-        and isinstance(d, dict)
-        and "search_ids" in d
-        and isinstance(d["search_ids"], list)
-    )
-
-
 # ---------------------------------------------------------------------------- #
 #                                   Sessions                                   #
 # ---------------------------------------------------------------------------- #
@@ -290,11 +280,6 @@ class BaseSession(BeetsImportSession, ABC):
         task_state = self.state.get_task_state_for_task_raise(task)
 
         task_state.set_progress(progress)
-
-    def get_task_progress(self, task: BeetsImportTask) -> ProgressState | None:
-        """Get the progress of the task, via this sessions state."""
-        task_state = self.state.get_task_state_for_task(task)
-        return task_state.progress if task_state else None
 
     # -------------------------------- Stages -------------------------------- #
 

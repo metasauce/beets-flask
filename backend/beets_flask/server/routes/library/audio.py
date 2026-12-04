@@ -102,9 +102,6 @@ class FFmpegError(RuntimeError):
         self.stderr = stderr
 
 
-FATAL_PATTERNS = ["Error", "Invalid data", "partial file", "Could not"]
-
-
 class FFmpegStreamer:
     """A class to handle streaming audio files through FFmpeg.
 
@@ -273,7 +270,6 @@ async def cached_async_iterator[T](
 
 
 STREAMABLE_FORMATS = {"wav", "flac", "ogg", "pcm"}  # extend if needed
-CONTAINER_FORMATS = {"m4a", "mp4", "mov", "alac", "aac", "mp3"}  # require seek
 
 
 async def transcode_to_webm(file_path: str) -> AsyncIterator[bytes]:
@@ -365,17 +361,3 @@ async def audio_peaks(path: str):
     starts = np.arange(0, samples.shape[0], window_size)
     maxs = np.maximum.reduceat(samples, starts, dtype=np.float32)
     return maxs
-
-
-async def chunked_bytes_iterator(
-    data: bytes, chunk_size: int = 8192
-) -> AsyncIterator[bytes]:
-    """Async iterator that yields chunks of bytes data.
-
-    Args:
-        data: The bytes object to be chunked
-        chunk_size: Size of each chunk in bytes (default: 8KB)
-
-    """
-    for i in range(0, len(data), chunk_size):
-        yield data[i : i + chunk_size]

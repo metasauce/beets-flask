@@ -4,6 +4,7 @@ from typing import cast
 from urllib.parse import urlencode, urlsplit
 
 from beets import util as beets_util
+from beets.library import Library
 from fastapi import APIRouter, Query, Request, status
 from mediafile import Image, MediaFile  # comes with the beets install
 from PIL import Image as PILImage
@@ -90,15 +91,18 @@ def send_image(img_data: BytesIO, size: tuple[int, int] | None = None) -> Respon
 # -------------------------------- Item Routes ------------------------------- #
 
 
-@artwork_router.get("/item/{item_id:int}/nArtworks")
-def item_art_idx(item_id: int, lib: LibraryDep):
-    """Get the number of images for an item."""
-    log.debug(f"Item art index query for id:'{item_id}'")
+def _item_path(item_id: int, lib: Library) -> str:
+    """Filesystem path of an item, or a NotFoundError."""
     item = lib.get_item(item_id)
     if not item:
         raise NotFoundError(f"Item with beets_id:'{item_id}' not found in beets db.")
-    count = get_image_count_from_file(beets_util.syspath(item.path))
-    return {"count": count}
+    return beets_util.syspath(item.path)
+
+
+@artwork_router.get("/item/{item_id:int}/nArtworks")
+def item_art_idx(item_id: int, lib: LibraryDep):
+    """Get the number of images for an item."""
+    return {"count": get_image_count_from_file(_item_path(item_id, lib))}
 
 
 @artwork_router.get("/item/{item_id:int}/art")
@@ -110,11 +114,7 @@ def item_art(
 ):
     log.debug(f"Item art query for id:'{item_id}'")
     idx, dims = parse_art_params(index, size)
-    item = lib.get_item(item_id)
-    if not item:
-        raise NotFoundError(f"Item with beets_id:'{item_id}' not found in beets db.")
-    image_data = get_image_data_from_file(beets_util.syspath(item.path), idx)
-    return send_image(image_data, dims)
+    return send_image(get_image_data_from_file(_item_path(item_id, lib), idx), dims)
 
 
 # ------------------------------- Album Routes ------------------------------- #
@@ -158,10 +158,9 @@ def album_art(
 
 @artwork_router.get("/files/{filepath}/nArtworks")
 def file_art_idx(filepath: str):
+    """Get the number of images embedded in a file."""
     # Paths are hex-encoded in URLs so slashes and reserved characters survive.
-    filepath = bytes.fromhex(filepath).decode("utf-8")
-    count = get_image_count_from_file(filepath)
-    return {"count": count}
+    return {"count": get_image_count_from_file(bytes.fromhex(filepath).decode("utf-8"))}
 
 
 @artwork_router.get("/file/{filepath}/art")

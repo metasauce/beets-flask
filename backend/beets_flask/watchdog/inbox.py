@@ -236,9 +236,5 @@ def get_inbox_folders() -> list[str]:
     return [i.path for i in get_inboxes()]
 
 
-def is_inbox_folder(path: str) -> bool:
-    return path in get_inbox_folders()
-
-
 def get_inboxes() -> list[InboxFolderSchema]:
     return list(get_config().data.gui.inbox.folders.values())

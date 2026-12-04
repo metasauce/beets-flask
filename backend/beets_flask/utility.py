@@ -22,17 +22,6 @@ AUDIO_EXTENSIONS = (
 )
 
 
-class DummyObject:
-    """Object that returns None for any attribute accessed.
-
-    You may use this. e.g. for beets.ui._load_plugin options.
-    """
-
-    def __getattr__(self, name):
-        """Return None for any attribute accessed."""
-        return None
-
-
 # -------------------------------- Deprecation ------------------------------- #
 
 
