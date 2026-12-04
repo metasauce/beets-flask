@@ -43,7 +43,7 @@ class TestConfig:
             return str(directory)
 
         monkeypatch.setattr(server_config.tempfile, "mkdtemp", make_temp_dir)
-        previous_testing_dir = server_config.testing_db_dir
+        monkeypatch.setattr(server_config, "testing_db_dir", None)
         previous_config = server_config.config
 
         server_config.init_server_config("dev_local")
@@ -60,7 +60,6 @@ class TestConfig:
 
         shutil.rmtree(test_dir)
         assert not test_dir.exists()
-        server_config.testing_db_dir = previous_testing_dir
         server_config.config = previous_config
 
     def test_path_getters(self):
