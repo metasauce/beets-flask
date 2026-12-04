@@ -67,7 +67,8 @@ def setup_and_teardown(tmpdir_factory):
     shutil.rmtree(tmp_dir)
     from beets_flask.config.server_config import testing_db_dir
 
-    shutil.rmtree(testing_db_dir, ignore_errors=True)
+    if testing_db_dir is not None:
+        shutil.rmtree(testing_db_dir, ignore_errors=True)
 
 
 @pytest.fixture(name="testapp", scope="session")

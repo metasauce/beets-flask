@@ -43,16 +43,24 @@ class ServerConfig:
         return getattr(self, key)
 
 
-# A file database, because sessions use the regular pool and may be open
-# concurrently. The directory is removed when the test session tears down.
-testing_db_dir = Path(tempfile.mkdtemp(prefix="beets-flask-test-"))
+# Set when Testing is initialized. The directory is removed when the test
+# session tears down.
+testing_db_dir: Path | None = None
 
 
 class Testing(ServerConfig):
     TESTING = True
-    # The path matters to the migration helper, which derives a backup file name
-    # from it.
-    DATABASE_URI = f"sqlite:///{testing_db_dir / 'test.db'}"
+
+    def __init__(self):
+        global testing_db_dir
+
+        # A file database, because sessions use the regular pool and may be open
+        # concurrently.
+        if testing_db_dir is None or not testing_db_dir.exists():
+            testing_db_dir = Path(tempfile.mkdtemp(prefix="beets-flask-test-"))
+        # The path matters to the migration helper, which derives a backup file
+        # name from it.
+        self.DATABASE_URI = f"sqlite:///{testing_db_dir / 'test.db'}"
 
 
 class DevelopmentLocal(ServerConfig):

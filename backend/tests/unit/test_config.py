@@ -8,7 +8,7 @@ import yaml
 from eyconf.validation import MultiConfigurationError
 from eyconf.validation.exceptions import ConfigurationError
 
-from beets_flask.config import get_config
+from beets_flask.config import get_config, server_config
 
 
 @pytest.fixture()
@@ -31,6 +31,38 @@ def hide_config():
 
 
 class TestConfig:
+    def test_testing_database_directory_is_created_only_for_testing(
+        self, tmp_path, monkeypatch
+    ):
+        created_dirs = []
+
+        def make_temp_dir(prefix):
+            directory = tmp_path / f"{prefix}{len(created_dirs)}"
+            directory.mkdir()
+            created_dirs.append(directory)
+            return str(directory)
+
+        monkeypatch.setattr(server_config.tempfile, "mkdtemp", make_temp_dir)
+        previous_testing_dir = server_config.testing_db_dir
+        previous_config = server_config.config
+
+        server_config.init_server_config("dev_local")
+        assert created_dirs == []
+
+        config = server_config.init_server_config("test")
+        test_dir = created_dirs[0]
+        assert test_dir.is_dir()
+        assert config.DATABASE_URI == f"sqlite:///{test_dir / 'test.db'}"
+
+        second_config = server_config.init_server_config("test")
+        assert len(created_dirs) == 1
+        assert second_config.DATABASE_URI == config.DATABASE_URI
+
+        shutil.rmtree(test_dir)
+        assert not test_dir.exists()
+        server_config.testing_db_dir = previous_testing_dir
+        server_config.config = previous_config
+
     def test_path_getters(self):
         """Test that config path getters return correct paths."""
         config = get_config()
