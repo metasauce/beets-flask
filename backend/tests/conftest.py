@@ -73,26 +73,20 @@ def setup_and_teardown(tmpdir_factory):
 
 @pytest.fixture(name="testapp", scope="session")
 def fixture_testapp():
-    from beets_flask.database import setup_database
-
-    # httpx's ASGITransport never sends lifespan events, so the engine that the
-    # app's lifespan would create has to be set up here instead.
-    setup_database()
-    app = create_app("test")
-
-    yield app
+    return create_app("test")
 
 
 @pytest.fixture(name="client")
 async def fixture_client(testapp):
-    # ASGITransport avoids starting a separate server for ordinary HTTP tests;
-    # websocket integration tests exercise the Socket.IO wrapper independently.
-    # Needs beets_lib to be initialized for environment variables
-    async with AsyncClient(
-        transport=ASGITransport(app=testapp, raise_app_exceptions=False),
-        base_url="http://testserver",
-    ) as client:
-        yield client
+    # ASGITransport does not send lifespan events, so enter the wrapped FastAPI
+    # app's registered lifespan explicitly while the HTTP client is in use.
+    fastapi_app = testapp.other_asgi_app
+    async with fastapi_app.router.lifespan_context(fastapi_app):
+        async with AsyncClient(
+            transport=ASGITransport(app=testapp, raise_app_exceptions=False),
+            base_url="http://testserver",
+        ) as client:
+            yield client
 
 
 # ----------------------------- Database fixtures ---------------------------- #

@@ -21,8 +21,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from ..database import dispose_database, setup_database
 
     setup_database()
-    yield
-    dispose_database()
+    try:
+        yield
+    finally:
+        dispose_database()
 
 
 def create_app(config: str | ServerConfig | None = None):
