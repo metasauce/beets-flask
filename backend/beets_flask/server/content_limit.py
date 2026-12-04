@@ -1,8 +1,8 @@
-"""Enforce the request-size limit Quart applied from ``MAX_CONTENT_LENGTH``.
+"""Enforce the configured ``MAX_CONTENT_LENGTH`` on request bodies.
 
-FastAPI/Starlette does not apply the config value to request bodies automatically.
-This wrapper checks a declared length early and also counts streamed chunks, so
-chunked uploads cannot bypass the 2 GiB default without buffering files in memory.
+Starlette does not apply the config value automatically. This wrapper checks a
+declared length early and also counts streamed chunks, so chunked uploads cannot
+bypass the limit without buffering files in memory.
 """
 
 from __future__ import annotations

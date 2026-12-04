@@ -32,8 +32,6 @@ async def reverse_proxy(request: Request, path: str):
     ):
         path = "index.html"
 
-    # Quart's send_from_directory flow accepted these names nested below a path;
-    # trim that prefix before resolving against the configured build directory.
     for filename in ("assets", "logo_beets.png", "logo_flask.png"):
         if filename in path:
             path = path[path.index(filename) :]

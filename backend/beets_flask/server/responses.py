@@ -1,8 +1,7 @@
-"""Shared JSON response encoding for HTTP routes and Socket.IO payloads.
+"""Shared JSON encoding for HTTP responses and Socket.IO payloads.
 
-Quart's ``CustomProvider`` previously handled these values for HTTP responses,
-and Socket.IO reused Quart's JSON module. FastAPI's default response encoder does
-not preserve all of those conversions, so both transports use this encoder.
+``json.dumps`` cannot serialize every value that reaches a handler, so both
+transports use this encoder instead of Starlette's default.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ from starlette.responses import JSONResponse as StarletteJSONResponse
 
 
 class JSONEncoder(json.JSONEncoder):
-    """Keep the serialized forms previously provided by the Quart encoder."""
+    """Serialize the types ``json.dumps`` handles with a TypeError by default."""
 
     def default(self, value: Any):
         if isinstance(value, bytes):

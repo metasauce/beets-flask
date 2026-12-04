@@ -1,9 +1,7 @@
-"""API error routes and handlers for the migrated FastAPI application.
+"""API error routes and exception handlers.
 
-Quart previously registered these handlers on an error blueprint with
-``app_errorhandler``. FastAPI keeps exception handlers on the application, so
-``register_exception_handlers`` installs them explicitly while preserving the
-serialized error shape expected by the frontend.
+``register_exception_handlers`` installs the handlers on the application and keeps
+the serialized error shape the frontend expects.
 """
 
 import traceback
@@ -92,8 +90,8 @@ async def handle_file_not_found(request, error: FileNotFoundError):
 async def handle_exception(request, exc: HTTPException):
     """Return API errors as JSON instead of Starlette's default detail object.
 
-    Quart/Werkzeug used named HTTP exception types and descriptions; normalize
-    Starlette's status/detail values into that established wire format.
+    Normalizes Starlette's status/detail values into the wire format the frontend
+    expects.
     """
     status_code = exc.status_code
     description = str(exc.detail)
