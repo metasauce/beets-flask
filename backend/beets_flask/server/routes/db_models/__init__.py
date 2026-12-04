@@ -9,10 +9,10 @@ from .folder import FolderAPIRouter
 from .session import SessionAPIRouter
 
 if TYPE_CHECKING:
-    from fastapi import APIRouter
+    from fastapi import FastAPI
 
 
-def register_state_models(app: APIRouter) -> None:
+def register_state_models(app: FastAPI) -> None:
     """Register persisted importer-state endpoints under the API router.
 
     Session and folder routers retain their domain-specific handlers. Task and

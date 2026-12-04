@@ -18,11 +18,6 @@ async def frontend_root(request: Request):
 @frontend_router.get("/{path:path}", name="frontend_path")
 async def frontend_path(path: str, request: Request):
     """Serve a built file, or fall back to the SPA for client-side routes."""
-    # API paths must never fall back to the SPA: an unknown endpoint is a 404,
-    # not index.html.
-    if request.url.path.startswith("/api_v1"):
-        raise HTTPException(status_code=404)
-
     root = _dist_dir(request)
     target = (root / path).resolve()
     if target.is_relative_to(root) and target.is_file():
