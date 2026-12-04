@@ -10,6 +10,7 @@ from typing import cast
 
 from confuse import ConfigError
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 from starlette.types import ExceptionHandler
 
@@ -31,6 +32,9 @@ def register_exception_handlers(app: FastAPI) -> None:
         FileNotFoundError, cast(ExceptionHandler, handle_file_not_found)
     )
     app.add_exception_handler(HTTPException, cast(ExceptionHandler, handle_exception))
+    app.add_exception_handler(
+        RequestValidationError, cast(ExceptionHandler, handle_validation_error)
+    )
     app.add_exception_handler(Exception, handle_generic_error)
 
 
@@ -130,4 +134,25 @@ async def handle_generic_error(request, exc: Exception):
             trace="".join(traceback.format_tb(exc.__traceback__)),
         ),
         status_code=500,
+    )
+
+
+async def handle_validation_error(request, exc: RequestValidationError):
+    """Report a malformed query or body in the shape the frontend parses.
+
+    FastAPI's default answer is ``{"detail": [...]}``, which carries no ``type``
+    or ``message`` for ``APIError`` to read.
+    """
+    problems = "; ".join(
+        f"{'.'.join(str(part) for part in error['loc'][1:]) or 'request'}: "
+        f"{error['msg']}"
+        for error in exc.errors()
+    )
+    return JSONResponse(
+        SerializedException(
+            type="ValidationError",
+            message="Invalid request parameters",
+            description=problems,
+        ),
+        status_code=422,
     )

@@ -57,6 +57,10 @@ async def error_client():
     async def generic_error():
         raise Exception("An unhandled exception occurred")
 
+    @app.get("/error/validation")
+    async def validation(count: int = 0):
+        return {"count": count}
+
     async with AsyncClient(
         transport=ASGITransport(app=app, raise_app_exceptions=False),
         base_url="http://testserver",
@@ -147,3 +151,13 @@ class TestErrorHandling:
         assert data["type"] == "NotFoundError"
         assert data["message"] == "This is a not found error"
         assert data["description"] is not None
+
+    async def test_validation_error(self, client):
+        """FastAPI's 422 keeps the shape the frontend parses."""
+        response = await client.get("/error/validation?count=abc")
+        data = response.json()
+
+        assert response.status_code == 422
+        assert data["type"] == "ValidationError"
+        assert data["message"] == "Invalid request parameters"
+        assert "count" in data["description"]
