@@ -10,6 +10,8 @@ The configuration classes are parsed by `init_server_config`.
 from __future__ import annotations
 
 import os
+import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..logger import log
@@ -60,12 +62,16 @@ class ServerConfig:
         return getattr(self, key)
 
 
+# A file database, because sessions use the regular pool and may be open
+# concurrently. The directory is removed when the test session tears down.
+testing_db_dir = Path(tempfile.mkdtemp(prefix="beets-flask-test-"))
+
+
 class Testing(ServerConfig):
     TESTING = True
-    # In-memory database; setup uses a StaticPool so the schema survives the
-    # request. The path matters to the migration helper, which derives a backup
-    # file name from it.
-    DATABASE_URI = "sqlite:///:memory:"
+    # The path matters to the migration helper, which derives a backup file name
+    # from it.
+    DATABASE_URI = f"sqlite:///{testing_db_dir / 'test.db'}"
 
 
 class DevelopmentLocal(ServerConfig):
