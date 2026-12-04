@@ -43,25 +43,20 @@ def dispose_database() -> None:
 
 def _setup_factory():
     """Create the shared SQLAlchemy engine and session factory."""
-    global engine
-    global session_factory
-    global _keepalive
+    global engine, session_factory, _keepalive
 
     uri = get_server_config()["DATABASE_URI"]
     engine = create_engine(
         uri,
-        # The following arguments help save some RAM by reducing idle connections
         poolclass=QueuePool,
-        pool_size=5,  # Max active connections (was unlimited)
-        max_overflow=10,  # Queue overflow
-        pool_recycle=3600,  # Recycle stale connections
-        pool_pre_ping=True,  # Validate before use
-        # Handlers run in a threadpool, so connections move between threads.
+        pool_pre_ping=True,
+        pool_recycle=3600,
+        # Handlers run in a threadpool, so a pooled connection is reused by
+        # whichever thread serves the next request. Sessions stay per-request.
         connect_args={"check_same_thread": False},
     )
     if "mode=memory" in uri or ":memory:" in uri:
-        # An in-memory database lives only while a connection is open, so pin one
-        # for the lifetime of the engine.
+        # A shared-cache database lives only while a connection is open.
         _keepalive = engine.connect()
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
 
