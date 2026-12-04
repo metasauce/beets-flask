@@ -1,36 +1,23 @@
-"""Shared JSON encoding for HTTP responses and Socket.IO payloads.
+"""JSON encoding for HTTP responses and Socket.IO payloads.
 
-``json.dumps`` cannot serialize every value that reaches a handler, so both
-transports use this encoder instead of Starlette's default.
+``json.dumps`` rejects the beets models, dataclasses and paths that reach the
+handlers, so both transports encode with FastAPI's ``jsonable_encoder``.
 """
 
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, is_dataclass
-from datetime import date, datetime
-from enum import Enum
-from pathlib import Path
 from typing import Any
 
+from fastapi.encoders import jsonable_encoder
 from starlette.responses import JSONResponse as StarletteJSONResponse
 
 
 class JSONEncoder(json.JSONEncoder):
-    """Serialize the types ``json.dumps`` handles with a TypeError by default."""
+    """``json.dumps`` hook for values the default encoder cannot handle."""
 
     def default(self, value: Any):
-        if isinstance(value, bytes):
-            return value.decode("utf-8")
-        if isinstance(value, (datetime, date)):
-            return value.isoformat()
-        if is_dataclass(value) and not isinstance(value, type):
-            return asdict(value)
-        if isinstance(value, Enum):
-            return value.value
-        if isinstance(value, Path):
-            return str(value)
-        return super().default(value)
+        return jsonable_encoder(value)
 
 
 class JSONResponse(StarletteJSONResponse):
@@ -38,8 +25,7 @@ class JSONResponse(StarletteJSONResponse):
 
     def render(self, content: Any) -> bytes:
         return json.dumps(
-            content,
-            cls=JSONEncoder,
+            jsonable_encoder(content),
             ensure_ascii=False,
             allow_nan=False,
             separators=(",", ":"),
