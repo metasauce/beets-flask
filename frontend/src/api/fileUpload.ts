@@ -5,6 +5,24 @@ import { SerializedException } from '@/pythonTypes';
 
 import { APIError, HTTPError } from './common';
 
+/**
+ * Turn an upload error body into the matching error type.
+ *
+ * The request-body limit and proxies answer in plain text, so the body cannot be
+ * assumed to be JSON.
+ */
+function parseUploadError(body: string, status: number): HTTPError {
+    try {
+        const parsed = JSON.parse(body) as SerializedException;
+        if (parsed && typeof parsed === 'object' && 'message' in parsed) {
+            return new APIError(parsed, status);
+        }
+    } catch {
+        // Not JSON: fall through to the plain-text message.
+    }
+    return new HTTPError(body || `Upload failed: ${status}`, status);
+}
+
 export interface FileUploadProgress {
     name: string;
     total: number; // bytes
@@ -25,7 +43,7 @@ export interface BatchFileUploadProgress {
 
 export const fileUploadMutationOptions: UseMutationOptions<
     { status: string },
-    APIError,
+    HTTPError,
     {
         files: File[] | FileList;
         targetDir: string;
@@ -148,7 +166,6 @@ async function uploadFile(
 
     return new Promise<{ status: string }>((resolve, reject) => {
         const req = new XMLHttpRequest();
-        req.responseType = 'json';
         req.open('POST', '/api_v1/file_upload', true);
         req.setRequestHeader('X-Filename', encodeURIComponent(file.name));
         req.setRequestHeader(
@@ -170,18 +187,9 @@ async function uploadFile(
                 console.log('File upload resolve');
                 resolve({ status: 'ok' });
             } else {
-                // A body limit or proxy error answers with plain text, so the XHR
-                // `responseType = 'json'` parser leaves `response` empty.
-                const json_error = req.response as SerializedException | null;
-                console.error('File upload error:', json_error ?? req.responseText);
-                reject(
-                    json_error
-                        ? new APIError(json_error, req.status)
-                        : new HTTPError(
-                              req.responseText || `Upload failed: ${req.status}`,
-                              req.status
-                          )
-                );
+                const error = parseUploadError(req.responseText, req.status);
+                console.error('File upload error:', error);
+                reject(error);
             }
         };
 
