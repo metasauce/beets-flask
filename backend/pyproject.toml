@@ -134,7 +134,7 @@ fixable = ["ALL"]
 "**/beets_flask/database/models/*" = ["TC001", "TC002", "TC003"]
 # FastAPI resolves handler and dependency annotations at runtime to build the
 # dependency graph, so these imports must stay outside TYPE_CHECKING blocks.
-"**/beets_flask/server/routes/**/*" = ["TC001", "TC002"]
+"**/beets_flask/server/routes/**" = ["TC001", "TC002", "TC003"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["beets_flask", "tests"]

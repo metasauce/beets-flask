@@ -1,10 +1,11 @@
 """Compose the API and frontend routers without changing their URL prefixes."""
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 
 from .art_preview import art_router
 from .config import config_router
 from .db_models import register_state_models
+from .deps import scoped_session
 from .exception import error_router
 from .file_upload import file_upload_router
 from .frontend import frontend_router
@@ -12,7 +13,8 @@ from .inbox import inbox_router
 from .library import library_router
 from .monitor import monitor_router
 
-backend_router = APIRouter(prefix="/api_v1")
+# Every API request drops its scoped database session on the way out.
+backend_router = APIRouter(prefix="/api_v1", dependencies=[Depends(scoped_session)])
 
 for router in (
     art_router,

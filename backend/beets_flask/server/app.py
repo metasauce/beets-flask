@@ -44,16 +44,6 @@ def create_app(config: str | ServerConfig | None = None):
     )
     app.state.config = config
 
-    @app.middleware("http")
-    async def scoped_session(request, call_next):
-        """Drop the request-scoped SQLAlchemy session once the response is sent."""
-        try:
-            return await call_next(request)
-        finally:
-            from ..database.setup import session_factory
-
-            session_factory.remove()
-
     from .routes import register_routes
     from .routes.exception import register_exception_handlers
     from .websocket import register_socketio, sio
