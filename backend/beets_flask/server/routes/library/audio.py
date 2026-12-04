@@ -14,11 +14,14 @@ from typing import TYPE_CHECKING, Any, TypeVar
 import aiofiles
 import numpy as np
 from beets import util as beets_util
+from beets.ui import _open_library
 from cachetools import Cache, TTLCache
 from cachetools.keys import hashkey
 from fastapi import APIRouter
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response, StreamingResponse
 
+from beets_flask.config import get_config
 from beets_flask.logger import log
 from beets_flask.server.exceptions import IntegrityError, NotFoundError
 
@@ -36,18 +39,32 @@ transcode_cache: Cache[Hashable, Any] = TTLCache(
 peaks_cache: Cache[Hashable, Any] = TTLCache(maxsize=128, ttl=60 * 60)  # 1 hour cache
 
 
+def _item_audio_path(item_id: int) -> tuple[str | None, bool]:
+    """Look up an audio path and check it while owning the Beets connection."""
+    # The request-scoped library is not passed across threads; Beets connections
+    # are per-thread, so this worker owns and closes its library itself.
+    lib = _open_library(get_config().beets_config)
+    try:
+        item = lib.get_item(item_id)
+        if not item:
+            return None, False
+
+        item_path = beets_util.syspath(item.path)
+        return item_path, os.path.exists(item_path)
+    finally:
+        lib._close()
+
+
 @audio_router.get("/item/{item_id:int}/audio")
-async def item_audio(item_id: int, lib: LibraryDep):
+async def item_audio(item_id: int, _lib: LibraryDep):
     """Get the raw item data.
 
     For streaming the audio file directly to the client.
     """
-    item = lib.get_item(item_id)
-    if not item:
+    item_path, exists = await run_in_threadpool(_item_audio_path, item_id)
+    if item_path is None:
         raise NotFoundError(f"Item with beets_id:'{item_id}' not found in beets db.")
-
-    item_path = beets_util.syspath(item.path)
-    if not os.path.exists(item_path):
+    if not exists:
         raise IntegrityError(
             f"Item file '{item_path}' does not exist for item beets_id:'{item_id}'."
         )
@@ -60,17 +77,15 @@ async def item_audio(item_id: int, lib: LibraryDep):
 
 
 @audio_router.get("/item/{item_id:int}/audio/peaks")
-async def item_audio_peaks(item_id: int, lib: LibraryDep):
+async def item_audio_peaks(item_id: int, _lib: LibraryDep):
     """Get the raw item data.
 
     For streaming the audio file directly to the client.
     """
-    item = lib.get_item(item_id)
-    if not item:
+    item_path, exists = await run_in_threadpool(_item_audio_path, item_id)
+    if item_path is None:
         raise NotFoundError(f"Item with beets_id:'{item_id}' not found in beets db.")
-
-    item_path = beets_util.syspath(item.path)
-    if not os.path.exists(item_path):
+    if not exists:
         raise IntegrityError(
             f"Item file '{item_path}' does not exist for item beets_id:'{item_id}'."
         )
