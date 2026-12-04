@@ -46,8 +46,16 @@ def _setup_factory():
     global engine, session_factory, _keepalive
 
     uri = get_server_config()["DATABASE_URI"]
-    engine = create_engine(uri, poolclass=NullPool)
-    if "memory" in uri:
+    is_memory = "memory" in uri
+    engine = create_engine(
+        uri,
+        poolclass=NullPool,
+        # A pooled connection can be created by one thread and closed by another;
+        # SQLAlchemy relaxes this itself for file databases, and an in-memory
+        # database needs it spelled out.
+        connect_args={"check_same_thread": False} if is_memory else {},
+    )
+    if is_memory:
         # A shared-cache database lives only while a connection is open.
         _keepalive = engine.connect()
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
