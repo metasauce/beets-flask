@@ -41,6 +41,7 @@ class ModelAPIRouter[T: Base]:
     def _register_routes(self) -> None:
         """Register the routes for this router."""
         self.router.get("/")(self.get_all)
+        self.router.get("")(self.get_all)
         self.router.get("/id/{id}")(self.get_by_id)
         self.router.delete("/id/{id}")(self.delete_by_id)
 

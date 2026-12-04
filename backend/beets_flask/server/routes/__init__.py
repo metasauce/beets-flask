@@ -27,11 +27,8 @@ for router in (
 
 
 def register_routes(app: FastAPI) -> None:
-    """Install API routes and preserve both historical frontend mounts."""
+    """Install the API under ``/api_v1`` and mount the SPA at the root."""
     register_state_models(backend_router)
-    # The Quart frontend blueprint was nested under /api_v1 and also registered at
-    # the root. Keep both paths for existing clients and the SPA deployment.
-    backend_router.include_router(frontend_router)
     app.include_router(backend_router)
     app.include_router(frontend_router)
 

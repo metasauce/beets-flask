@@ -35,6 +35,7 @@ async def validate(
 
 
 @file_upload_router.post("/")
+@file_upload_router.post("")
 async def upload(
     request: Request,
     x_filename: str | None = Header(default=None),

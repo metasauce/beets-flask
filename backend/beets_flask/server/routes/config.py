@@ -20,6 +20,7 @@ async def get_all():
 
 
 @config_router.get("/")
+@config_router.get("")
 async def get_basic():
     """Get the config settings needed for the gui."""
     config = get_config()

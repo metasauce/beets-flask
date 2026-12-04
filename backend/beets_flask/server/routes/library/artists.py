@@ -143,6 +143,9 @@ async def all_artists(
     This endpoint retrieves all artists from the database, splits them by
     specified separators and aggregates the data to count the number of items.
     """
+    # A trailing slash matches the path route with an empty segment.
+    artist_name = artist_name or None
+
     # Get lazy frames
     artists_albums_lazy = get_artists_polars("albums", artist_name, lib)
     artists_items_lazy = get_artists_polars("items", artist_name, lib)

@@ -9,7 +9,6 @@ from ..config.server_config import ServerConfig, init_server_config
 from ..logger import log
 from .content_limit import ContentSizeLimitMiddleware
 from .responses import JSONResponse
-from .routing import RouteCompatibilityMiddleware
 
 
 def create_app(config: str | ServerConfig | None = None):
@@ -28,8 +27,6 @@ def create_app(config: str | ServerConfig | None = None):
         openapi_url=None,
     )
     app.state.config = config
-    # Slash compatibility is handled by the routing middleware below.
-    app.router.redirect_slashes = False
 
     from ..database import setup_database
 
@@ -56,6 +53,5 @@ def create_app(config: str | ServerConfig | None = None):
     log.debug("FastAPI app created!")
     # Keep Socket.IO's established protocol and mount it outside FastAPI so the
     # same ASGI server can dispatch both Socket.IO traffic and HTTP routes.
-    compatible_app = RouteCompatibilityMiddleware(app, app.routes)
-    limited_app = ContentSizeLimitMiddleware(compatible_app, config.MAX_CONTENT_LENGTH)
+    limited_app = ContentSizeLimitMiddleware(app, config.MAX_CONTENT_LENGTH)
     return socketio.ASGIApp(sio, other_asgi_app=limited_app, socketio_path="/socket.io")
