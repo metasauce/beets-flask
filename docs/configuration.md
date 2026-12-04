@@ -132,6 +132,15 @@ This is mainly used to handle artist searches and filtering.
 If you don't want this feature, you can set it to an empty list `[]`.
 The default is `[";", ",", "&"]`.
 
+### `gui.library.create_indexes`
+
+A boolean to let beets-flask create two indexes on the beets library at startup (`beets_flask_items_added` and `beets_flask_items_artist_added`).
+They keep paging through items, the artist list and the library stats fast for large libraries.
+Creating them takes a few seconds once.
+If you disable the option again, the indexes are dropped at the next startup.
+Ignored if `gui.library.readonly` is set.
+The default is `false`, so beets-flask does not modify the beets library.
+
 ## Terminal
 
 ### `gui.terminal.enabled`
