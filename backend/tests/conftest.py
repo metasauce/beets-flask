@@ -67,6 +67,40 @@ def setup_and_teardown(tmpdir_factory):
     shutil.rmtree(tmp_dir)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _test_database(setup_and_teardown):
+    """Point the suite at a shared-cache in-memory database.
+
+    Built here instead of in `setup_database`, which keeps its production
+    settings: a file database with a QueuePool. An in-memory database exists only
+    while a connection is open and its connection is shared between the test and
+    the handler threads, so the pinned connection and the relaxed thread check
+    stay in the test suite.
+    """
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import QueuePool
+
+    import beets_flask.database.setup as database_setup
+    from beets_flask.config import get_server_config
+    from beets_flask.database.models.base import Base
+
+    engine = create_engine(
+        get_server_config()["DATABASE_URI"],
+        poolclass=QueuePool,
+        connect_args={"check_same_thread": False},
+    )
+    database_setup.engine = engine
+    database_setup.session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    Base.metadata.create_all(engine)
+    keeper = engine.connect()
+
+    yield
+
+    keeper.close()
+    engine.dispose()
+
+
 @pytest.fixture(name="testapp", scope="session")
 def fixture_testapp():
     return create_app("test")

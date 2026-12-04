@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 
-from sqlalchemy import Connection, Engine, create_engine
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import NullPool
+from sqlalchemy.pool import QueuePool
 
 from beets_flask.config import get_server_config
 from beets_flask.logger import log
@@ -13,7 +13,6 @@ from .models import Base
 
 engine: Engine | None = None
 session_factory: sessionmaker[Session]
-_keepalive: Connection | None = None
 
 
 def setup_database() -> None:
@@ -31,33 +30,24 @@ def setup_database() -> None:
 
 
 def dispose_database() -> None:
-    """Close pooled connections held by the engine.
-
-    The keepalive connection is left alone: it is what keeps an in-memory
-    database (and its schema) alive across a shutdown that is not process exit,
-    such as an ASGI lifespan ending inside the test suite.
-    """
+    """Close pooled connections held by the engine."""
     if engine is not None:
         engine.dispose()
 
 
 def _setup_factory():
     """Create the shared SQLAlchemy engine and session factory."""
-    global engine, session_factory, _keepalive
+    global engine, session_factory
 
-    uri = get_server_config()["DATABASE_URI"]
-    is_memory = "memory" in uri
     engine = create_engine(
-        uri,
-        poolclass=NullPool,
-        # A pooled connection can be created by one thread and closed by another;
-        # SQLAlchemy relaxes this itself for file databases, and an in-memory
-        # database needs it spelled out.
-        connect_args={"check_same_thread": False} if is_memory else {},
+        get_server_config()["DATABASE_URI"],
+        # The following arguments help save some RAM by reducing idle connections
+        poolclass=QueuePool,
+        pool_size=5,  # Max active connections (was unlimited)
+        max_overflow=10,  # Queue overflow
+        pool_recycle=3600,  # Recycle stale connections
+        pool_pre_ping=True,  # Validate before use
     )
-    if is_memory:
-        # A shared-cache database lives only while a connection is open.
-        _keepalive = engine.connect()
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
 
 
