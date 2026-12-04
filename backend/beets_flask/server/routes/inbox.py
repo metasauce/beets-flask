@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 from cachetools import Cache
 from fastapi import APIRouter, Body, status
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 from starlette.responses import PlainTextResponse
 
 from beets_flask.database import db_session_factory
@@ -23,6 +24,7 @@ from beets_flask.disk import (
 from beets_flask.importer.progress import Progress
 from beets_flask.logger import log
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
+from beets_flask.server.routes.deps import SessionDep
 from beets_flask.server.utility import (
     pop_folder_params,
 )
@@ -55,11 +57,13 @@ def get_tree():
 
 
 @inbox_router.post("/folder")
-def get_folder(params: dict[str, Any] = Body(...)):
+def get_folder(session: SessionDep, params: dict[str, Any] = Body(...)):
     """Get the folder structure for a given inbox folder.
 
     Parameters
     ----------
+    session : Session
+        Database session of this request.
     params : dict[str, Any]
         Request body with ``folder_paths`` and ``folder_hashes`` for the folders
         to describe.
@@ -96,7 +100,7 @@ def get_folder(params: dict[str, Any] = Body(...)):
                 break
 
         if folder is None:
-            with db_session_factory() as session:
+            with db_session_factory(session) as session:
                 stmt = select(FolderInDb).where(FolderInDb.id == folder_hash)
                 f_in_db = session.execute(stmt).scalars().first()
                 if f_in_db is not None:
@@ -115,7 +119,7 @@ def get_folder(params: dict[str, Any] = Body(...)):
             folder = _folder
         except FileNotFoundError:
             # Try to lookup in db, maybe folder doesn't exist anymore?
-            with db_session_factory() as session:
+            with db_session_factory(session) as session:
                 stmt = (
                     select(FolderInDb)
                     .where(FolderInDb.full_path == str(folder_path))
@@ -228,21 +232,21 @@ class InboxStats(TypedDict):
 
 
 @inbox_router.get("/stats")
-async def stats_for_all():
+async def stats_for_all(session: SessionDep):
     """Get the stats for all inbox folders.
 
     Parameters
     ----------
-    folder : str (optional)
-        The folder to compute stats for. If not provided, all inbox folders are used.
+    session : Session
+        Database session of this request.
 
     """
     folders = get_inbox_folders()
-    stats = await asyncio.gather(*(compute_stats(f) for f in folders))
+    stats = await asyncio.gather(*(compute_stats(f, session) for f in folders))
     return stats
 
 
-async def compute_stats(folder: str):
+async def compute_stats(folder: str, session: Session):
     """Compute the stats for the inbox folder.
 
     # Path parameters
@@ -256,7 +260,7 @@ async def compute_stats(folder: str):
     p = Path(folder)
 
     # Compute session stats
-    with db_session_factory() as session:
+    with db_session_factory(session) as session:
         stmt = (
             select(func.count())
             .select_from(SessionStateInDb)

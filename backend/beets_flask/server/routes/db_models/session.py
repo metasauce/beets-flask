@@ -6,7 +6,7 @@ from typing import Any, TypedDict
 from fastapi import Body, Query, status
 from rq.job import Job
 from sqlalchemy import func, select
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import Session, aliased
 
 from beets_flask import invoker
 from beets_flask.database import db_session_factory
@@ -33,6 +33,7 @@ from beets_flask.server.exceptions import (
     NotFoundError,
     SerializedException,
 )
+from beets_flask.server.routes.deps import SessionDep
 from beets_flask.server.utility import (
     pop_extra_meta,
     pop_folder_params,
@@ -91,6 +92,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
     def get_full(
         self,
+        session: SessionDep,
         folder_hash: str | None = None,
         folder_path: str | None = None,
     ):
@@ -98,6 +100,8 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
         Parameters
         ----------
+        session : Session
+            Database session of this request.
         folder_hash : str
             Live content hash of the folder to check.
         folder_path : str (optional)
@@ -112,7 +116,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
 
-        with db_session_factory() as db_session:
+        with db_session_factory(session) as db_session:
             item = self.model.get_by_hash_and_path(
                 hash=folder_hash,
                 path=folder_path,
@@ -135,6 +139,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
     def get_minimal(
         self,
+        session: SessionDep,
         folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
         folder_paths: list[str] = Query(default=[], alias="folder_path"),
     ):
@@ -142,6 +147,8 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
         Parameters
         ----------
+        session : Session
+            Database session of this request.
         folder_hashes : list[str]
             Live content hashes of the folders to check, sent as repeated
             ``folder_hash`` query params.
@@ -172,7 +179,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
 
-        with db_session_factory() as db_session:
+        with db_session_factory(session) as db_session:
             data: dict[str, MinimalSession] = {}
             session_ids = self.model.get_ids_by_hash_and_path(
                 list(zip(folder_hashes, folder_paths)),
@@ -316,7 +323,10 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
             job_metas=[j.get_meta() for j in jobs],  # type: ignore
         )
 
-    async def add_candidates(self, params: dict[str, Any] = Body(...)):
+    async def add_candidates(
+        self, session: SessionDep, params: dict[str, Any] = Body(...)
+    ):
+        # awaits the invoker, so it stays async despite the sync session work.
         """Search for new candidates.
 
         Helper function which is pretty similar to enqueue. But only allows for a single
@@ -327,7 +337,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
         folder_hash: str | None = None
         folder_path: str | None = None
-        with db_session_factory() as db_session:
+        with db_session_factory(session) as db_session:
             # Get path, hash by task_id
             if session_id is not None:
                 stmt_session = select(SessionStateInDb).where(
@@ -376,6 +386,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
     def get_status(
         self,
+        session: SessionDep,
         folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
         folder_paths: list[str] = Query(default=[], alias="folder_path"),
     ):
@@ -394,7 +405,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
         if len(folder_hashes) == 0:
             stmt = select(FolderInDb).order_by(FolderInDb.created_at.desc())
-            with db_session_factory() as session:
+            with db_session_factory(session) as session:
                 folders = session.execute(stmt).scalars().all()
                 folder_hashes = [f.hash for f in folders]
                 folder_paths = [f.full_path for f in folders]
@@ -403,7 +414,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
         for hash, path in zip(folder_hashes, folder_paths):
             log.debug(f"Checking folder status via session from db: {path} ({hash})")
-            db_status, db_date, db_exc = _get_folder_status_from_db(hash)
+            db_status, db_date, db_exc = _get_folder_status_from_db(hash, session)
             log.debug(f"Found {db_status=} {db_date=} {db_exc=}")
 
             log.debug(f"Checking folder status via job queues: {path} ({hash})")
@@ -442,8 +453,9 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
 def _get_folder_status_from_db(
     hash: str,
+    session: Session,
 ) -> tuple[FolderStatus, datetime | None, SerializedException | None]:
-    with db_session_factory() as db_session:
+    with db_session_factory(session) as db_session:
         stmt_s = (
             select(SessionStateInDb)
             .where(SessionStateInDb.folder_hash == hash)

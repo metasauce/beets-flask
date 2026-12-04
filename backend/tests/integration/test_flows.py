@@ -114,7 +114,8 @@ class TestPreview(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryMixi
         self.statuses.clear()
         self.reset_database()
 
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         assert db_session.execute(stmt).scalar() is None, (
             "Database should be empty before the test"
@@ -136,7 +137,8 @@ class TestPreview(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryMixi
         assert self.statuses[1].status == FolderStatus.PREVIEWED
 
         # Check db contains the tagged folder
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb)
         s_state_indb = db_session.execute(stmt).scalar()
 
@@ -190,7 +192,8 @@ class TestPreviewMultipleTasks(
         self.statuses.clear()
         self.reset_database()
 
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         assert db_session.execute(stmt).scalar() is None, (
             "Database should be empty before the test"
@@ -215,7 +218,8 @@ class TestPreviewMultipleTasks(
         assert num_sessions == 1, "Should have one session in the database"
 
         # Check db contains the tagged folder
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         s_state_indb = db_session.execute(select(SessionStateInDb)).scalar()
 
         assert s_state_indb is not None
@@ -262,7 +266,8 @@ class TestImportBest(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
         since we query from online data, mappinngs might not be fully reproducible.
         """
 
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb)
         s_states_indb = db_session.execute(stmt).scalars()
 
@@ -279,7 +284,8 @@ class TestImportBest(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
         """This is only used to set up the initial preview state for the
         following tests."""
 
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         assert db_session.execute(stmt).scalar() is None, (
             "Database should be empty before the test"
@@ -302,7 +308,8 @@ class TestImportBest(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
         it separately to make sure that the candidates are found correctly.
         """
 
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         s_state_indb = db_session.execute(stmt).scalar()
 
@@ -325,7 +332,8 @@ class TestImportBest(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
         )
         assert exc is None, "Should not return an error"
 
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb)
         s_state_indb = db_session.execute(stmt).scalar()
         assert s_state_indb is not None
@@ -344,7 +352,8 @@ class TestImportBest(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
     async def test_add_candidates_fails(self, db_session: Session, path: Path):
         """Test that an exception is raised if candidate lookup fails."""
 
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         s_state_indb = db_session.execute(stmt).scalar()
 
@@ -371,7 +380,8 @@ class TestImportBest(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
         assert exc["type"] == "NoCandidatesFoundError"
 
         # Refetch state from db
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         s_state_indb = db_session.execute(stmt).scalar()
         assert s_state_indb is not None
@@ -385,6 +395,7 @@ class TestImportBest(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
         """Tests that candidates can be added after a NoCandidatesFoundError
         and the exception is cleared"""
 
+        # the request wrote on its own session; drop the cached copy
         db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         s_state_indb = db_session.execute(stmt).scalar()
@@ -412,6 +423,7 @@ class TestImportBest(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
         assert exc is None, "Should not return an error"
 
         # Refetch state from db
+        # the request wrote on its own session; drop the cached copy
         db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         s_state_indb = db_session.execute(stmt).scalar()
@@ -435,7 +447,8 @@ class TestImportBest(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
         )
         assert exc is None, "Should not return an error"
 
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb.folder_revision)
         revisions = db_session.execute(stmt).scalars().all()
 
@@ -490,7 +503,8 @@ class TestImportBest(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
         assert self.statuses[1].status == FolderStatus.IMPORTED
 
         # Check db still contains one tagged folder
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb)
         s_state_indb = db_session.execute(stmt).scalar()
 
@@ -751,7 +765,8 @@ class TestImportAuto(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
         """
         Check that the import either fails or goes through, depending on the threshold.
         """
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         assert db_session.execute(stmt).scalar() is None, (
             "Database should be empty before the test"
@@ -800,6 +815,7 @@ class TestImportAutoFails(
         return path
 
     async def test_import_auto_fails(self, db_session: Session, path: Path):
+        # the request wrote on its own session; drop the cached copy
         db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         assert db_session.execute(stmt).scalar() is None, (
@@ -828,6 +844,7 @@ class TestImportAutoFails(
         assert self.statuses[3].status == FolderStatus.FAILED
         assert len(self.beets_lib.albums()) == 0  # one from the previous test
 
+        # the request wrote on its own session; drop the cached copy
         db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         s_state_indb = db_session.execute(stmt).scalar()
@@ -844,6 +861,7 @@ class TestImportAutoFails(
         assert exc is None, "Should not return an error"
 
         # The database session state should not contain an exception anymore
+        # the request wrote on its own session; drop the cached copy
         db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         s_state_indb = db_session.execute(stmt).scalar()
@@ -877,6 +895,7 @@ class TestChooseCandidatesSingleTask(
         assert exc is None, "Should not return an error"
 
         # Check db contains the tagged folder
+        # the request wrote on its own session; drop the cached copy
         db_session.expire_all()
         stmt = select(SessionStateInDb)
         s_state_indb = db_session.execute(stmt).scalar()
@@ -897,6 +916,7 @@ class TestChooseCandidatesSingleTask(
         assert exc is None, "Should not return an error"
 
         # Check db still contains one tagged folder
+        # the request wrote on its own session; drop the cached copy
         db_session.expire_all()
         stmt = select(SessionStateInDb)
         s_state_indb = db_session.execute(stmt).scalar()
@@ -948,7 +968,8 @@ class TestMultipleTasks(
         assert exc is None, "Should not return an error"
 
         # Check db contains the tagged folder with multiple tasks
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb)
         s_state_indb: SessionStateInDb | None = db_session.execute(stmt).scalar()
         assert s_state_indb is not None
@@ -976,7 +997,8 @@ class TestMultipleTasks(
         assert exc is None, "Should not return an error"
 
         # Check db still contains one tagged folder
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb)
         s_state_indb = db_session.execute(stmt).scalar()
         assert s_state_indb is not None
@@ -1001,7 +1023,8 @@ class TestMultipleTasks(
         """Test the import of the tagged folder with duplicate action."""
 
         # Check db contains the tagged folder with multiple tasks
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb)
         s_state_indb = db_session.execute(stmt).scalar()
         assert s_state_indb is not None
@@ -1167,7 +1190,8 @@ class TestImportBootleg(
         self.statuses.clear()
         self.reset_database()
 
-        db_session.expire_all()  # read committed rows, not the identity map
+        # the request wrote on its own session; drop the cached copy
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         assert db_session.execute(stmt).scalar() is None, (
             "Database should be empty before the test"

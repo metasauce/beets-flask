@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 from sqlalchemy import Connection, Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import QueuePool
+from sqlalchemy.pool import NullPool
 
 from beets_flask.config import get_server_config
 from beets_flask.logger import log
@@ -46,16 +46,8 @@ def _setup_factory():
     global engine, session_factory, _keepalive
 
     uri = get_server_config()["DATABASE_URI"]
-    engine = create_engine(
-        uri,
-        poolclass=QueuePool,
-        pool_pre_ping=True,
-        pool_recycle=3600,
-        # Handlers run in a threadpool, so a pooled connection is reused by
-        # whichever thread serves the next request. Sessions stay per-request.
-        connect_args={"check_same_thread": False},
-    )
-    if "mode=memory" in uri or ":memory:" in uri:
+    engine = create_engine(uri, poolclass=NullPool)
+    if "memory" in uri:
         # A shared-cache database lives only while a connection is open.
         _keepalive = engine.connect()
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)

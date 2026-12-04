@@ -1,9 +1,9 @@
 from sqlalchemy import select
 
-from beets_flask.database import db_session_factory
 from beets_flask.database.models import FolderInDb, SessionStateInDb, TaskStateInDb
 from beets_flask.server.exceptions import NotFoundError
 
+from ..deps import SessionDep
 from .base import ModelAPIRouter
 
 
@@ -19,23 +19,22 @@ class FolderAPIRouter(ModelAPIRouter[FolderInDb]):
         # Register any additional routes specific to Folder here
         self.router.get("/by_task/{gui_id}")(self.get_by_taskid)
 
-    def get_by_taskid(self, gui_id: str):
+    def get_by_taskid(self, gui_id: str, session: SessionDep):
         """Get a folder by an import gui id.
 
         The import gui id is the same as a task id.
         """
-        with db_session_factory() as db_session:
-            stmt = (
-                select(FolderInDb)
-                .join(SessionStateInDb, TaskStateInDb.session_id == SessionStateInDb.id)
-                .join(TaskStateInDb, FolderInDb.id == SessionStateInDb.folder_hash)
-                .where(
-                    TaskStateInDb.id == gui_id,
-                )
+        stmt = (
+            select(FolderInDb)
+            .join(SessionStateInDb, TaskStateInDb.session_id == SessionStateInDb.id)
+            .join(TaskStateInDb, FolderInDb.id == SessionStateInDb.folder_hash)
+            .where(
+                TaskStateInDb.id == gui_id,
             )
-            folder = db_session.execute(stmt).scalars().first()
+        )
+        folder = session.execute(stmt).scalars().first()
 
-            if folder is None:
-                raise NotFoundError("Folder not found")
+        if folder is None:
+            raise NotFoundError("Folder not found")
 
-            return folder.to_dict()
+        return folder.to_dict()

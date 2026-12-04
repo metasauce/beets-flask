@@ -3,10 +3,11 @@ from typing import TYPE_CHECKING, TypeVar
 
 from fastapi import APIRouter, Request, status
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from beets_flask.database import db_session_factory
 from beets_flask.database.models.base import Base
 from beets_flask.server.exceptions import InvalidUsageError
+from beets_flask.server.routes.deps import SessionDep
 from beets_flask.server.utility import pop_query_param
 
 if TYPE_CHECKING:
@@ -44,7 +45,7 @@ class ModelAPIRouter[T: Base]:
         self.router.get("/id/{id}")(self.get_by_id)
         self.router.delete("/id/{id}")(self.delete_by_id)
 
-    def get_all(self, request: Request):
+    def get_all(self, request: Request, session: SessionDep):
         params = dict(request.query_params)
         # Cursor is encoded as a string in the format "datetime,id" where date
         # is the creation date as integer and id is the id of the item.
@@ -60,7 +61,7 @@ class ModelAPIRouter[T: Base]:
             50,
         )
 
-        items, next_cursor = _get_n_with_cursor(self.model, cursor, n_items)
+        items, next_cursor = _get_n_with_cursor(self.model, session, cursor, n_items)
 
         cursor_str = _cursor_to_string(next_cursor)
 
@@ -70,24 +71,21 @@ class ModelAPIRouter[T: Base]:
             next = None
         return {"items": items, "next": next}
 
-    def get_by_id(self, id: str):
-        with db_session_factory() as session:
-            item = self.model.get_by(self.model.id == id, session=session)
-            if not item:
-                raise InvalidUsageError(
-                    f"Item with id {id} not found",
-                    status_code=status.HTTP_404_NOT_FOUND,
-                )
+    def get_by_id(self, id: str, session: SessionDep):
+        item = self.model.get_by(self.model.id == id, session=session)
+        if not item:
+            raise InvalidUsageError(
+                f"Item with id {id} not found",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
 
-            return item.to_dict()
+        return item.to_dict()
 
-    def delete_by_id(self, id: str):
-        with db_session_factory() as session:
-            item = self.model.get_by(self.model.id == id, session=session)
-            if not item:
-                return {"message": f"Item with id {id} not found"}
-            session.delete(item)
-            session.commit()
+    def delete_by_id(self, id: str, session: SessionDep):
+        item = self.model.get_by(self.model.id == id, session=session)
+        if not item:
+            return {"message": f"Item with id {id} not found"}
+        session.delete(item)
 
         return {"message": f"Item with id {id} deleted successfully"}
 
@@ -112,26 +110,24 @@ def _cursor_from_string(cursor: str | None) -> tuple[datetime, str] | None:
 
 
 def _get_n_with_cursor[T: Base](
-    model: type[T], cursor: tuple[datetime, str] | None = None, n_items: int = 50
+    model: type[T],
+    session: Session,
+    cursor: tuple[datetime, str] | None = None,
+    n_items: int = 50,
 ):
     """Seek pagination for all items in the database.
 
     Returns a list of items and a cursor for the next page.
     """
-
-    with db_session_factory() as db_session:
-        query = select(model)
-        if cursor:
-            query = query.where(
-                # cursor is a combination of date and model id, this is faster than
-                # just using an offset
-                (model.created_at <= cursor[0]).__and__(model.id < cursor[1])
-            )
-        query = query.order_by(model.created_at.desc(), model.id.desc()).limit(n_items)
-        items: Sequence[T] = db_session.execute(query).scalars().all()
-
-        # Convert items to a list of dictionaries
-        items_list = [item.to_dict() for item in items]
+    query = select(model)
+    if cursor:
+        query = query.where(
+            # cursor is a combination of date and model id, this is faster than
+            # just using an offset
+            (model.created_at <= cursor[0]).__and__(model.id < cursor[1])
+        )
+    query = query.order_by(model.created_at.desc(), model.id.desc()).limit(n_items)
+    items: Sequence[T] = session.execute(query).scalars().all()
 
     # Determine the next cursor
     if len(items) == n_items:
@@ -140,4 +136,4 @@ def _get_n_with_cursor[T: Base](
     else:
         next_cursor = None
 
-    return items_list, next_cursor
+    return [item.to_dict() for item in items], next_cursor
