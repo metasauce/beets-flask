@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import threading
 from contextlib import contextmanager
+from contextvars import ContextVar, Token
 
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, scoped_session, sessionmaker
@@ -13,6 +15,27 @@ from .models import Base
 
 engine: Engine | None = None
 session_factory: scoped_session[Session]
+
+# Request scope for the scoped session. Threads are not a usable scope: FastAPI
+# runs sync handlers in a threadpool, so the thread that opens a session is not
+# the thread that has to discard it.
+_session_scope: ContextVar[object | None] = ContextVar("db_session_scope", default=None)
+
+
+def _scope_key() -> object:
+    """Group sessions by request; fall back to the thread outside one."""
+    scope = _session_scope.get()
+    return scope if scope is not None else threading.get_ident()
+
+
+def new_session_scope() -> Token[object | None]:
+    """Start a fresh session scope for the current request."""
+    return _session_scope.set(object())
+
+
+def reset_session_scope(token: Token[object | None]) -> None:
+    """Leave the scope created by :func:`new_session_scope`."""
+    _session_scope.reset(token)
 
 
 def setup_database() -> None:
@@ -57,7 +80,9 @@ def _setup_factory():
             pool_recycle=3600,  # Recycle stale connections
             pool_pre_ping=True,  # Validate before use
         )
-    session_factory = scoped_session(sessionmaker(bind=engine, expire_on_commit=False))
+    session_factory = scoped_session(
+        sessionmaker(bind=engine, expire_on_commit=False), scopefunc=_scope_key
+    )
 
 
 @contextmanager

@@ -27,22 +27,23 @@ def get_library() -> Iterator[Library]:
 
 
 async def scoped_session() -> AsyncIterator[None]:
-    """Discard the thread-local SQLAlchemy session once the request is done.
+    """Give the request its own database session scope and discard it after.
 
-    This has to be an ``async def`` dependency: a sync generator would run in an
-    AnyIO worker thread and clear that thread's registry, while the handlers
-    opened their session on the event loop thread.
+    Handlers may run in a threadpool, so the scope cannot be thread-local; a
+    ``ContextVar`` follows the request across threads instead.
     """
+    from beets_flask.database import setup as database_setup
+
+    token = database_setup.new_session_scope()
     try:
         yield
     finally:
-        from beets_flask.database import setup as database_setup
-
-        # Cleared only if the engine was set up; a request that failed before
-        # that must keep its original exception.
+        # Only present once the engine is set up; an early failure must keep its
+        # original exception.
         factory = getattr(database_setup, "session_factory", None)
         if factory is not None:
             factory.remove()
+        database_setup.reset_session_scope(token)
 
 
 # Beets library of this instance, opened once per request.
