@@ -46,5 +46,8 @@ async def scoped_session() -> AsyncIterator[None]:
         database_setup.reset_session_scope(token)
 
 
-# Beets library of this instance, opened once per request.
+DBSessionDep = Depends(scoped_session)
+"""Request-scoped database-session lifecycle dependency for the API."""
+
 LibraryDep = Annotated[Library, Depends(get_library)]
+"""Beets library of this instance, opened once per request."""
