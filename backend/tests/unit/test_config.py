@@ -34,7 +34,7 @@ class TestConfig:
     def test_testing_database_directory_is_created_only_for_testing(
         self, tmp_path, monkeypatch
     ):
-        created_dirs = []
+        created_dirs: list[Path] = []
 
         def make_temp_dir(prefix):
             directory = tmp_path / f"{prefix}{len(created_dirs)}"

@@ -31,7 +31,18 @@ class LibraryStats(TypedDict):
     runtime: int  # seconds
 
 
-def _query_library_stats() -> dict[str, int | None]:
+class QueriedLibraryStats(TypedDict):
+    items: int
+    albums: int
+    artists: int
+    genres: int
+    labels: int
+    lastItemAdded: int | None
+    lastItemModified: int | None
+    runtime: int
+
+
+def _query_library_stats() -> QueriedLibraryStats:
     """Query Beets and return detached scalar values from a worker thread."""
     # The request-scoped library is not passed across threads; Beets connections
     # are per-thread, so this worker owns and closes its library itself.

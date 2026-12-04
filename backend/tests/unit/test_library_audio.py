@@ -4,6 +4,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from fastapi.routing import APIRoute
 
 from beets_flask.server.exceptions import IntegrityError, NotFoundError
 from beets_flask.server.routes.deps import get_library
@@ -85,6 +86,7 @@ def test_audio_and_stats_routes_do_not_open_a_request_library():
     dependencies = {
         dependency.call
         for route in routes
+        if isinstance(route, APIRoute)
         for dependency in route.dependant.dependencies
     }
 
