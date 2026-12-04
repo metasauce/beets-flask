@@ -1,6 +1,9 @@
 """Compose the API and frontend routers without changing their URL prefixes."""
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from .art_preview import art_router
 from .config import config_router
@@ -30,6 +33,12 @@ def register_routes(app: FastAPI) -> None:
     """Install the API under ``/api_v1`` and serve the built frontend."""
     register_state_models(backend_router)
     app.include_router(backend_router)
+
+    # Hashed build output is served straight from disk; the SPA fallback in
+    # frontend_router only sees what this mount does not match.
+    assets = Path(app.state.config["FRONTEND_DIST_DIR"]) / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="assets")
 
     app.include_router(frontend_router)
 
