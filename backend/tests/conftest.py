@@ -21,7 +21,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from contextlib import _GeneratorContextManager
 
-    from httpx import Response
     from sqlalchemy.orm import Session
 
     from beets_flask.importer.types import BeetsLibrary
@@ -75,52 +74,6 @@ def fixture_testapp():
     yield app
 
 
-class AsyncTestResponse:
-    """Keep the old Quart response helper shape over HTTPX responses."""
-
-    def __init__(self, response: Response):
-        self._response = response
-
-    def __getattr__(self, name):
-        return getattr(self._response, name)
-
-    async def get_json(self):
-        """Match Quart's awaitable ``get_json`` helper used by current tests."""
-        return self._response.json()
-
-
-class AsyncTestClient:
-    """Adapt HTTPX to the async request/response methods existing tests use.
-
-    Quart's test client exposed awaitable ``get``/``post`` methods and a response
-    ``get_json`` coroutine. This thin adapter lets migration tests keep those
-    call sites while requests are sent directly to the FastAPI ASGI app.
-    """
-
-    def __init__(self, client: AsyncClient):
-        self._client = client
-
-    async def _request(self, method, url, **kwargs):
-        if "query_string" in kwargs:
-            kwargs["params"] = kwargs.pop("query_string")
-        return AsyncTestResponse(await self._client.request(method, url, **kwargs))
-
-    async def get(self, url, **kwargs):
-        return await self._request("GET", url, **kwargs)
-
-    async def head(self, url, **kwargs):
-        return await self._request("HEAD", url, **kwargs)
-
-    async def options(self, url, **kwargs):
-        return await self._request("OPTIONS", url, **kwargs)
-
-    async def post(self, url, **kwargs):
-        return await self._request("POST", url, **kwargs)
-
-    async def delete(self, url, **kwargs):
-        return await self._request("DELETE", url, **kwargs)
-
-
 @pytest.fixture(name="client")
 async def fixture_client(testapp):
     # ASGITransport avoids starting a separate server for ordinary HTTP tests;
@@ -130,7 +83,7 @@ async def fixture_client(testapp):
         transport=ASGITransport(app=testapp, raise_app_exceptions=False),
         base_url="http://testserver",
     ) as client:
-        yield AsyncTestClient(client)
+        yield client
 
 
 # ----------------------------- Database fixtures ---------------------------- #

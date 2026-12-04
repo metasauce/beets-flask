@@ -3,7 +3,7 @@ class TestErrorHandling:
 
     async def test_api_error(self, client):
         response = await client.get("/api_v1/error/api")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 500
 
         # Returned data is a SerializedException
@@ -13,7 +13,7 @@ class TestErrorHandling:
 
     async def test_invalid_usage(self, client):
         response = await client.get("/api_v1/error/invalidUsage")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 400
 
         # Returned data is a SerializedException
@@ -23,7 +23,7 @@ class TestErrorHandling:
 
     async def test_not_implemented(self, client):
         response = await client.get("/api_v1/error/notImplemented")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 501
 
         # Returned data is a SerializedException
@@ -33,7 +33,7 @@ class TestErrorHandling:
 
     async def test_integrity_error(self, client):
         response = await client.get("/api_v1/error/integrity")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 409
 
         # Returned data is a SerializedException
@@ -43,7 +43,7 @@ class TestErrorHandling:
 
     async def test_config_error(self, client):
         response = await client.get("/api_v1/error/configError")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 400
 
         # Returned data is a SerializedException
@@ -53,7 +53,7 @@ class TestErrorHandling:
 
     async def test_file_not_found(self, client):
         response = await client.get("/api_v1/error/fileNotFound")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 404
 
         # Returned data is a SerializedException
@@ -63,7 +63,7 @@ class TestErrorHandling:
 
     async def test_generic_error(self, client):
         response = await client.get("/api_v1/error/genericError")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 500
 
         # Returned data is a SerializedException
@@ -74,7 +74,7 @@ class TestErrorHandling:
 
     async def test_not_found(self, client):
         response = await client.get("/api_v1/error/notFound")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 404
 
         # Returned data is a SerializedException
