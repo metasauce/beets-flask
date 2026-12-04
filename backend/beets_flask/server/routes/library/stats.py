@@ -9,7 +9,6 @@ from fastapi import APIRouter
 from beets_flask.config import get_config
 from beets_flask.dir_size import dir_size
 from beets_flask.importer.types import BEETS_DB_MULTI_VALUE_DELIMITER
-from beets_flask.server.responses import JSONResponse
 
 from ..deps import LibraryDep
 
@@ -85,4 +84,4 @@ async def stats(lib: LibraryDep):
         "runtime": items_stats[0][3] if items_stats[0][3] is not None else 0,
     }
 
-    return JSONResponse(ret)
+    return ret

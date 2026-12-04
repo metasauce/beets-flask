@@ -23,7 +23,6 @@ from beets_flask.disk import (
 from beets_flask.importer.progress import Progress
 from beets_flask.logger import log
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
-from beets_flask.server.responses import JSONResponse
 from beets_flask.server.utility import (
     pop_folder_params,
 )
@@ -52,7 +51,7 @@ async def get_tree():
     for folder in inbox_folders:
         folders.append(path_to_folder(folder, subdirs=False))
 
-    return JSONResponse(folders)
+    return folders
 
 
 @inbox_router.post("/folder")
@@ -134,7 +133,7 @@ async def get_folder(params: dict[str, Any] = Body(...)):
             status_code=404,
         )
 
-    return JSONResponse(folder)
+    return folder
 
 
 @inbox_router.post("/tree/refresh")
@@ -201,12 +200,10 @@ async def delete(params: dict[str, Any] = Body(...)):
     # Clear the cache for the deleted folders
     await trigger_clear_cache()
 
-    return JSONResponse(
-        {
-            "deleted": [f.full_path for f in folders],
-            "hashes": [f.hash for f in folders],
-        }
-    )
+    return {
+        "deleted": [f.full_path for f in folders],
+        "hashes": [f.hash for f in folders],
+    }
 
 
 # ------------------------------------------------------------------------------------ #
@@ -242,7 +239,7 @@ async def stats_for_all():
     """
     folders = get_inbox_folders()
     stats = await asyncio.gather(*(compute_stats(f) for f in folders))
-    return JSONResponse(stats)
+    return stats
 
 
 async def compute_stats(folder: str):

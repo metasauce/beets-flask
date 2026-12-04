@@ -11,7 +11,6 @@ from fastapi import APIRouter, Header, Request
 from beets_flask.config import get_config
 from beets_flask.logger import log
 from beets_flask.server.exceptions import InvalidUsageError
-from beets_flask.server.responses import JSONResponse
 from beets_flask.watchdog.inbox import get_inbox_folders
 
 file_upload_router = APIRouter(prefix="/file_upload")
@@ -31,7 +30,7 @@ async def validate(
     """
     _get_filename_and_dir(x_filename, x_file_target_dir)
 
-    return JSONResponse({"status": "ok"}, status_code=200)
+    return {"status": "ok"}
 
 
 @file_upload_router.post("/")

@@ -12,7 +12,6 @@ from starlette.responses import Response
 
 from beets_flask.config import get_config
 from beets_flask.server.exceptions import NotFoundError
-from beets_flask.server.responses import JSONResponse
 
 from ..deps import LibraryDep
 
@@ -189,7 +188,7 @@ async def all_artists(
         if artists.is_empty():
             raise NotFoundError(f"Artist '{artist_name}' not found.")
         else:
-            return JSONResponse(artists.row(0, named=True), status_code=200)
+            return artists.row(0, named=True)
     # TODO: We serialize as records here it might be better to have a
     # different structure as we send quite a bit of data
     return Response(artists.write_json(), media_type="application/json")

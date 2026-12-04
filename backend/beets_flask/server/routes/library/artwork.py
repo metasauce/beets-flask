@@ -15,7 +15,6 @@ from beets_flask.server.exceptions import (
     InvalidUsageError,
     NotFoundError,
 )
-from beets_flask.server.responses import JSONResponse
 
 from ..deps import LibraryDep
 
@@ -99,7 +98,7 @@ async def item_art_idx(item_id: int, lib: LibraryDep):
     if not item:
         raise NotFoundError(f"Item with beets_id:'{item_id}' not found in beets db.")
     count = get_image_count_from_file(beets_util.syspath(item.path))
-    return JSONResponse({"count": count}, status_code=200)
+    return {"count": count}
 
 
 @artwork_router.get("/item/{item_id:int}/art")
@@ -162,7 +161,7 @@ async def file_art_idx(filepath: str):
     # Paths are hex-encoded in URLs so slashes and reserved characters survive.
     filepath = bytes.fromhex(filepath).decode("utf-8")
     count = get_image_count_from_file(filepath)
-    return JSONResponse({"count": count}, status_code=200)
+    return {"count": count}
 
 
 @artwork_router.get("/file/{filepath}/art")

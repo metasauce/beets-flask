@@ -28,17 +28,13 @@ from fastapi import APIRouter, Request
 
 from beets_flask.config import get_config
 from beets_flask.logger import log
-from beets_flask.server.exceptions import NotFoundError
-from beets_flask.server.responses import JSONResponse
-from beets_flask.server.routes.exception import InvalidUsageError
+from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
 from beets_flask.server.utility import pop_query_param
 
 from ..deps import LibraryDep
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-
-    from starlette.responses import Response
 
 
 resource_router = APIRouter()
@@ -47,14 +43,12 @@ resource_router = APIRouter()
 T = TypeVar("T", bound=Item | Album)
 
 
-def _resource_response(request: Request, entity: Item | Album) -> Response:
+def _resource_response(request: Request, entity: Item | Album) -> Any:
     """Serialize one resource, honouring the ``expand`` and ``minimal`` flags."""
-    return JSONResponse(
-        _rep(
-            entity,
-            expand=request.query_params.get("expand") is not None,
-            minimal=request.query_params.get("minimal") is not None,
-        )
+    return _rep(
+        entity,
+        expand=request.query_params.get("expand") is not None,
+        minimal=request.query_params.get("minimal") is not None,
     )
 
 
@@ -80,7 +74,7 @@ async def album_get(
     id: int,
     request: Request,
     lib: LibraryDep,
-) -> Response:
+):
     return _resource_response(request, _get_album(id, lib))
 
 
@@ -89,10 +83,10 @@ async def album_delete(
     id: int,
     request: Request,
     lib: LibraryDep,
-) -> Response:
+):
     delete_files = request.query_params.get("delete") is not None
     delete_entities([_get_album(id, lib)], delete_files)
-    return JSONResponse({"deleted": True})
+    return {"deleted": True}
 
 
 @resource_router.patch("/album/{id:int}")
@@ -101,7 +95,7 @@ async def album_patch(
     request: Request,
     payload: dict[str, Any],
     lib: LibraryDep,
-) -> Response:
+):
     updated = update_entities([_get_album(id, lib)], payload)[0]
     return _resource_response(request, updated)
 
@@ -111,7 +105,7 @@ async def album_by_bf_id(
     bf_id: str,
     request: Request,
     lib: LibraryDep,
-) -> Response:
+):
     """Get album by beets flask import id.
 
     Only works if album was imported with beets flask.
@@ -188,13 +182,11 @@ async def all_albums(
         cursor.last_id = str(last_album.id)
         next_url = f"{request.url.path}?cursor={cursor.to_string()}&n_items={n_items}"
 
-    return JSONResponse(
-        {
-            "albums": [_rep(album, expand=False, minimal=True) for album in albums],
-            "next": next_url,
-            "total": total,
-        }
-    )
+    return {
+        "albums": [_rep(album, expand=False, minimal=True) for album in albums],
+        "next": next_url,
+        "total": total,
+    }
 
 
 # Artists are handled slightly differently, as they are not a beets model but can be
@@ -217,9 +209,9 @@ async def albums_by_artist(
     expanded = request.query_params.get("expand") is not None
     minimal = request.query_params.get("minimal") is not None
 
-    return JSONResponse(
-        [_rep(lib.get_album(row[0]), expand=expanded, minimal=minimal) for row in rows]
-    )
+    return [
+        _rep(lib.get_album(row[0]), expand=expanded, minimal=minimal) for row in rows
+    ]
 
 
 # ----------------------------------- Items ---------------------------------- #
@@ -230,7 +222,7 @@ async def item_get(
     id: int,
     request: Request,
     lib: LibraryDep,
-) -> Response:
+):
     return _resource_response(request, _get_item(id, lib))
 
 
@@ -239,10 +231,10 @@ async def item_delete(
     id: int,
     request: Request,
     lib: LibraryDep,
-) -> Response:
+):
     delete_files = request.query_params.get("delete") is not None
     delete_entities([_get_item(id, lib)], delete_files)
-    return JSONResponse({"deleted": True})
+    return {"deleted": True}
 
 
 @resource_router.patch("/item/{id:int}")
@@ -251,7 +243,7 @@ async def item_patch(
     request: Request,
     payload: dict[str, Any],
     lib: LibraryDep,
-) -> Response:
+):
     updated = update_entities([_get_item(id, lib)], payload)[0]
     return _resource_response(request, updated)
 
@@ -313,13 +305,11 @@ async def all_items(
         cursor.last_id = str(last_item.id)
         next_url = f"{request.url.path}?cursor={cursor.to_string()}&n_items={n_items}"
 
-    return JSONResponse(
-        {
-            "items": [_rep(item, expand=False, minimal=True) for item in items],
-            "next": next_url,
-            "total": total,
-        }
-    )
+    return {
+        "items": [_rep(item, expand=False, minimal=True) for item in items],
+        "next": next_url,
+        "total": total,
+    }
 
 
 # Items by artist are handled slightly differently, as they are not a beets
@@ -342,9 +332,9 @@ async def items_by_artist(
     expanded = request.query_params.get("expand") is not None
     minimal = request.query_params.get("minimal") is not None
 
-    return JSONResponse(
-        [_rep(lib.get_item(row[0]), expand=expanded, minimal=minimal) for row in rows]
-    )
+    return [
+        _rep(lib.get_item(row[0]), expand=expanded, minimal=minimal) for row in rows
+    ]
 
 
 # ----------------------------------- Util ----------------------------------- #

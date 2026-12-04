@@ -7,7 +7,6 @@ fetch settings once from the backend on first page-load.
 from fastapi import APIRouter
 
 from beets_flask.config import get_config
-from beets_flask.server.responses import JSONResponse
 
 config_router = APIRouter(prefix="/config")
 
@@ -16,7 +15,7 @@ config_router = APIRouter(prefix="/config")
 async def get_all():
     """Get nested dict representing the full (but redacted) beets config."""
     config = get_config()
-    return JSONResponse(_serializable(config.beets_config.flatten(redact=True)))
+    return _serializable(config.beets_config.flatten(redact=True))
 
 
 @config_router.get("/")
@@ -25,14 +24,12 @@ async def get_basic():
     """Get the config settings needed for the gui."""
     config = get_config()
 
-    return JSONResponse(
-        {
-            **config.to_dict(extra_fields=False),
-            # the following ones are not part of the schema
-            "beets_metadata_sources": config.beets_metadata_sources,
-            "beets_version": config.beets_version,
-        }
-    )
+    return {
+        **config.to_dict(extra_fields=False),
+        # the following ones are not part of the schema
+        "beets_metadata_sources": config.beets_metadata_sources,
+        "beets_version": config.beets_version,
+    }
 
 
 @config_router.get("/yaml/beets")
@@ -42,7 +39,7 @@ async def get_raw_beets():
     path = config.get_beets_config_path()
     with open(path) as f:
         content = f.read()
-    return JSONResponse({"path": path, "content": content})
+    return {"path": path, "content": content}
 
 
 @config_router.get("/yaml")
@@ -52,7 +49,7 @@ async def get_raw():
     path = config.get_beets_flask_config_path()
     with open(path) as f:
         content = f.read()
-    return JSONResponse({"path": path, "content": content})
+    return {"path": path, "content": content}
 
 
 @config_router.post("/refresh")
@@ -70,7 +67,7 @@ async def refresh():
 
     config = get_config()
     config.reload()
-    return JSONResponse({"status": "ok"})
+    return {"status": "ok"}
 
 
 def _serializable(input):

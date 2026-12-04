@@ -6,8 +6,7 @@ from sqlalchemy import select
 
 from beets_flask.database import db_session_factory
 from beets_flask.database.models.base import Base
-from beets_flask.server.responses import JSONResponse
-from beets_flask.server.routes.exception import InvalidUsageError
+from beets_flask.server.exceptions import InvalidUsageError
 from beets_flask.server.utility import pop_query_param
 
 if TYPE_CHECKING:
@@ -83,15 +82,11 @@ class ModelAPIRouter[T: Base]:
         with db_session_factory() as session:
             item = self.model.get_by(self.model.id == id, session=session)
             if not item:
-                return JSONResponse(
-                    {"message": f"Item with id {id} not found"}, status_code=200
-                )
+                return {"message": f"Item with id {id} not found"}
             session.delete(item)
             session.commit()
 
-        return JSONResponse(
-            {"message": f"Item with id {id} deleted successfully"}, status_code=200
-        )
+        return {"message": f"Item with id {id} deleted successfully"}
 
 
 # ------------------------------- Local Utility ------------------------------ #

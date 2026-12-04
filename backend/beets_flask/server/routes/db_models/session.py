@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import Any, TypedDict
 
 from fastapi import Body, Query
 from rq.job import Job
@@ -33,7 +33,6 @@ from beets_flask.server.exceptions import (
     NotFoundError,
     SerializedException,
 )
-from beets_flask.server.responses import JSONResponse
 from beets_flask.server.utility import (
     pop_extra_meta,
     pop_folder_params,
@@ -42,10 +41,6 @@ from beets_flask.server.utility import (
 from beets_flask.server.websocket.status import FolderStatusUpdate, JobStatusUpdate
 
 from .base import ModelAPIRouter
-
-if TYPE_CHECKING:
-    from starlette.responses import Response
-
 
 __all__ = ["MinimalSession", "SessionAPIRouter"]
 
@@ -135,13 +130,13 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
             mapper = SessionStateMapper(want_to_serialize=True)
             live_state = mapper.from_db(item, Context())
-            return JSONResponse(live_state.serialize())
+            return live_state.serialize()
 
     async def get_minimal(
         self,
         folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
         folder_paths: list[str] = Query(default=[], alias="folder_path"),
-    ) -> Response:
+    ):
         """Get minimal chip info for given folder(s).
 
         Parameters
@@ -276,7 +271,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
                         ),
                     )
 
-            return JSONResponse(data)
+            return data
 
     async def enqueue(self, params: dict[str, Any] = Body(...)):
         """Start a new session or enqueue a job for an existing session.
@@ -310,12 +305,10 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
                 )
             )
 
-        return JSONResponse(
-            JobStatusUpdate(
-                message=f"{len(jobs)} added as kind: {kind}",
-                num_jobs=len(jobs),
-                job_metas=[j.get_meta() for j in jobs],  # type: ignore
-            )
+        return JobStatusUpdate(
+            message=f"{len(jobs)} added as kind: {kind}",
+            num_jobs=len(jobs),
+            job_metas=[j.get_meta() for j in jobs],  # type: ignore
         )
 
     async def add_candidates(self, params: dict[str, Any] = Body(...)):
@@ -370,12 +363,10 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
             **params,
         )
 
-        return JSONResponse(
-            JobStatusUpdate(
-                message=f"searching_candidates for {folder_path} folders",
-                num_jobs=1,
-                job_metas=[job.get_meta()],  # type: ignore
-            )
+        return JobStatusUpdate(
+            message=f"searching_candidates for {folder_path} folders",
+            num_jobs=1,
+            job_metas=[job.get_meta()],  # type: ignore
         )
 
     async def get_status(
@@ -440,7 +431,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
                 FolderStatusUpdate(path=str(path), hash=hash, status=status, exc=exc)
             )
 
-        return JSONResponse(stats)
+        return stats
 
 
 def _get_folder_status_from_db(
