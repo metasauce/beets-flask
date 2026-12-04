@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Annotated
 
 from beets.library import Library
@@ -12,13 +12,18 @@ from fastapi import Depends
 from beets_flask.config import get_config
 
 
-def get_library() -> Library:
-    """Open the beets library configured for this instance.
+def get_library() -> Iterator[Library]:
+    """Open the beets library for the duration of one request.
 
-    FastAPI caches the resolved value for the duration of a request, so every
-    handler depending on it shares a single library instance.
+    FastAPI caches the resolved value, so every handler in the request shares one
+    library. Beets keeps a SQLite connection per thread and opens none of them
+    eagerly, so the connections are closed explicitly instead of waiting for GC.
     """
-    return _open_library(get_config().beets_config)
+    lib = _open_library(get_config().beets_config)
+    try:
+        yield lib
+    finally:
+        lib._close()
 
 
 async def scoped_session() -> AsyncIterator[None]:
