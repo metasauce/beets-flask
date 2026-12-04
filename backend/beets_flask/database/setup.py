@@ -18,14 +18,21 @@ session_factory: scoped_session[Session]
 def setup_database() -> None:
     """Initialize the engine and scoped session factory from server config.
 
-    The scoped session is removed by the request middleware in ``server.app``;
-    this function only configures the database and applies the optional startup
-    reset.
+    Idempotent: the engine belongs to the process, so repeated calls keep the
+    existing one. Applies the optional startup reset.
     """
+    if engine is not None:
+        return
     _setup_factory()
     if get_server_config()["RESET_DB_ON_START"]:
         log.warning("Resetting database due to RESET_DB=True in config")
         _reset_database()
+
+
+def dispose_database() -> None:
+    """Close pooled connections held by the engine."""
+    if engine is not None:
+        engine.dispose()
 
 
 def _setup_factory():

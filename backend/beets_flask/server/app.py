@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
 
 import socketio
 from fastapi import FastAPI
@@ -9,17 +11,31 @@ from ..config.server_config import ServerConfig, init_server_config
 from ..logger import log
 from .responses import JSONResponse
 
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Own the database engine for as long as the ASGI application runs."""
+    from ..database import dispose_database, setup_database
+
+    setup_database()
+    yield
+    dispose_database()
+
 
 def create_app(config: str | ServerConfig | None = None):
     """Build the FastAPI application and wrap it with the Socket.IO ASGI app.
 
-    Configuration lives on ``app.state`` and request cleanup happens in the
-    middleware below; Socket.IO wraps the result so a single ASGI server can serve
-    both protocols.
+    Configuration lives on ``app.state`` and the database engine is tied to the
+    application lifetime; Socket.IO wraps the result so a single ASGI server can
+    serve both protocols.
     """
     config = config or os.getenv("BEETSFLASK_ENV", None)
     config = init_server_config(config)
     app = FastAPI(
+        lifespan=lifespan,
         default_response_class=JSONResponse,
         docs_url=None,
         redoc_url=None,
@@ -27,10 +43,6 @@ def create_app(config: str | ServerConfig | None = None):
         max_body_size=config.MAX_CONTENT_LENGTH,
     )
     app.state.config = config
-
-    from ..database import setup_database
-
-    setup_database()
 
     @app.middleware("http")
     async def scoped_session(request, call_next):

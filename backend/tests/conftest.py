@@ -69,6 +69,11 @@ def setup_and_teardown(tmpdir_factory):
 
 @pytest.fixture(name="testapp", scope="session")
 def fixture_testapp():
+    from beets_flask.database import setup_database
+
+    # httpx's ASGITransport never sends lifespan events, so the engine that the
+    # app's lifespan would create has to be set up here instead.
+    setup_database()
     app = create_app("test")
 
     yield app
@@ -94,10 +99,10 @@ async def fixture_client(testapp):
 def db_session_factory() -> Callable[
     ..., _GeneratorContextManager[Session, None, None]
 ]:
-    from beets_flask.database import db_session_factory
-    from beets_flask.database.setup import _reset_database, _setup_factory
+    from beets_flask.database import db_session_factory, setup_database
+    from beets_flask.database.setup import _reset_database
 
-    _setup_factory()
+    setup_database()
     _reset_database()
     return db_session_factory
 
