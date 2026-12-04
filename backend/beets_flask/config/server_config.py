@@ -1,11 +1,10 @@
-"""Server configuration for flask app.
+"""Server configuration for the app.
 
 We have different configurations classes for
 different environments further you may create
 a custom configuration class for your own needs.
 
-The configuration classes are parse in the `create_app`
-function in the `__init__.py` file.
+The configuration classes are parsed by `init_server_config`.
 """
 
 from __future__ import annotations
@@ -112,16 +111,10 @@ def init_server_config(input_config: str | ServerConfig | None = None) -> Server
     return config
 
 
-# if "RQ_WORKER_ID" in os.environ:
-# not elegant, but we also need to initalize the config in workers,
-# where the app init is not called
-# and for some reason it is needed in global space. revisit this in quartz port
-
-
 config: ServerConfig | None = None
 
 
-def get_flask_config() -> ServerConfig:
+def get_server_config() -> ServerConfig:
     global config
     if not config:
         config = init_server_config()

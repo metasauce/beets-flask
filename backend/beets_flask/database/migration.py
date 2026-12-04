@@ -15,7 +15,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine, text
 
-from beets_flask.config.flask_config import get_flask_config
+from beets_flask.config.server_config import get_server_config
 from beets_flask.logger import log
 
 
@@ -23,7 +23,7 @@ def run_migrations() -> None:
     """Run all pending database migrations."""
 
     alembic_config = Config(Path(__file__).parent.parent.parent / "alembic.ini")
-    db_url = get_flask_config()["DATABASE_URI"]
+    db_url = get_server_config()["DATABASE_URI"]
     engine = create_engine(db_url)
 
     if not _db_has_tables(engine):

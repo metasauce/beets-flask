@@ -6,7 +6,7 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, scoped_session, sessionmaker
 from sqlalchemy.pool import QueuePool
 
-from beets_flask.config import get_flask_config
+from beets_flask.config import get_server_config
 from beets_flask.logger import log
 
 from .models import Base
@@ -24,7 +24,7 @@ def setup_database() -> None:
     and applies the optional startup reset.
     """
     _setup_factory()
-    if get_flask_config()["RESET_DB_ON_START"]:
+    if get_server_config()["RESET_DB_ON_START"]:
         log.warning("Resetting database due to RESET_DB=True in config")
         _reset_database()
 
@@ -35,7 +35,7 @@ def _setup_factory():
     global session_factory
 
     engine = create_engine(
-        get_flask_config()["DATABASE_URI"],
+        get_server_config()["DATABASE_URI"],
         # The following arguments help save some RAM by reducing idle connections
         poolclass=QueuePool,
         pool_size=5,  # Max active connections (was unlimited)
