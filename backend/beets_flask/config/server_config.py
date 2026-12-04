@@ -23,17 +23,11 @@ cwd = os.getcwd()
 
 
 class ServerConfig:
-    DEBUG = False
     TESTING = False
 
     # If the database should be reset on start
     # Useful for development
     RESET_DB_ON_START = False
-
-    # If errors should be thrown or
-    # caught and logged
-    # Enable for production!
-    PROPAGATE_EXCEPTIONS = False
 
     # Database URI
     DATABASE_URI = "sqlite:///beets-flask-sqlite.db"
@@ -44,19 +38,6 @@ class ServerConfig:
 
     # For file uploads
     MAX_CONTENT_LENGTH = 2 * 1024 * 1024 * 1024  # 2 GB
-
-    # Not sure if this is even used!
-    SECRET_KEY = "secret"
-
-    def as_dict(self) -> dict:
-        return {
-            "DEBUG": ServerConfig.DEBUG,
-            "TESTING": ServerConfig.TESTING,
-            "RESET_DB_ON_START": ServerConfig.RESET_DB_ON_START,
-            "PROPAGATE_EXCEPTIONS": ServerConfig.PROPAGATE_EXCEPTIONS,
-            "DATABASE_URI": ServerConfig.DATABASE_URI,
-            "SECRET_KEY": ServerConfig.SECRET_KEY,
-        }
 
     def __getitem__(self, key):
         return getattr(self, key)
@@ -76,7 +57,6 @@ class Testing(ServerConfig):
 
 class DevelopmentLocal(ServerConfig):
     RESET_DB_ON_START = True
-    DEBUG = True
     DATABASE_URI = f"sqlite:///{cwd}/beets-flask-sqlite.db"
 
 
@@ -84,14 +64,11 @@ class DevelopmentDocker(ServerConfig):
     DATABASE_URI = (
         f"sqlite:////{os.getenv('BEETSFLASKDIR')}/beets-flask-sqlite.db?timeout=5"
     )
-    DEBUG = True
 
 
 # production
 class DeploymentDocker(DevelopmentDocker):
-    DEBUG = False
     TESTING = False
-    PROPAGATE_EXCEPTIONS = True
     FRONTEND_DIST_DIR = "/repo/frontend/dist/"
 
 

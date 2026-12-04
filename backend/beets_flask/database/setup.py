@@ -87,27 +87,10 @@ def _setup_factory():
 
 @contextmanager
 def db_session_factory(session: Session | None = None):
-    """Databases session as context.
+    """Session as a context, committed on success and always closed.
 
-    Makes sure sessions are closed at the end.
-    If an existing session is provided, it will not be closed at the end.
-    This allows to wrap multiple `with db_session()` blocks around each
-    other without closing the outer session.
-
-    Example:
-    ```
-    with db_session() as session:
-        tag.foo = "bar"
-        session.merge(tag)
-        return tag.to_dict()
-
-    existingSession = session_factory()
-    with db_session(session) as s:
-        tag.foo = "bar"
-        s.merge(tag)
-        return tag.to_dict()
-    ```
-
+    Passing an existing session nests without closing it, so an outer block can
+    wrap several inner ones.
     """
     is_outermost = session is None
     if is_outermost:
@@ -118,15 +101,14 @@ def db_session_factory(session: Session | None = None):
             session = session_factory()
 
     try:
-        # mypy does not resolve our try/catch for None-Type check. ignore type errors.``
         yield session
-        session.commit()  # type: ignore
-    except:
-        session.rollback()  # type: ignore
+        session.commit()  # type: ignore[union-attr]
+    except Exception:
+        session.rollback()  # type: ignore[union-attr]
         raise
     finally:
         if is_outermost:
-            session.close()  # type: ignore
+            session.close()  # type: ignore[union-attr]
 
 
 def _reset_database():

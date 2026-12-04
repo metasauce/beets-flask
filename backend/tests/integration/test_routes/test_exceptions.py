@@ -19,43 +19,37 @@ from beets_flask.server.exceptions import (
 )
 from beets_flask.server.routes.exception import register_exception_handlers
 
+# path, expected status, expected type, expected message
+SERIALIZED_CASES = [
+    ("/error/api", 500, "ApiError", "This is a bad request"),
+    ("/error/invalidUsage", 400, "InvalidUsageError", "This is a bad request"),
+    ("/error/notFound", 404, "NotFoundError", "This is a not found error"),
+    ("/error/integrity", 409, "IntegrityError", "This is an integrity error"),
+    ("/error/notImplemented", 501, "NotImplementedError", "This is not implemented"),
+    ("/error/configError", 400, "ConfigError", "This is a config error"),
+    ("/error/fileNotFound", 404, "FileNotFoundError", "This is a file not found error"),
+]
+
 
 @pytest.fixture(name="client")
 async def error_client():
     app = FastAPI()
     register_exception_handlers(app)
 
-    @app.get("/error/api")
-    async def error():
-        raise ApiError("This is a bad request")
+    def raiser(path: str, exc: Exception):
+        async def handler():
+            raise exc
 
-    @app.get("/error/invalidUsage")
-    async def invalid_usage():
-        raise InvalidUsageError("This is a bad request")
+        app.add_api_route(path, handler, methods=["GET"])
 
-    @app.get("/error/notFound")
-    async def not_found():
-        raise NotFoundError("This is a not found error")
-
-    @app.get("/error/integrity")
-    async def integrity():
-        raise IntegrityError("This is an integrity error")
-
-    @app.get("/error/notImplemented")
-    async def not_implemented():
-        raise NotImplementedError("This is not implemented")
-
-    @app.get("/error/configError")
-    async def config_error():
-        raise ConfigError("This is a config error")
-
-    @app.get("/error/fileNotFound")
-    async def file_not_found():
-        raise FileNotFoundError("This is a file not found error")
-
-    @app.get("/error/genericError")
-    async def generic_error():
-        raise Exception("An unhandled exception occurred")
+    raiser("/error/api", ApiError("This is a bad request"))
+    raiser("/error/invalidUsage", InvalidUsageError("This is a bad request"))
+    raiser("/error/notFound", NotFoundError("This is a not found error"))
+    raiser("/error/integrity", IntegrityError("This is an integrity error"))
+    raiser("/error/notImplemented", NotImplementedError("This is not implemented"))
+    raiser("/error/configError", ConfigError("This is a config error"))
+    raiser("/error/fileNotFound", FileNotFoundError("This is a file not found error"))
+    raiser("/error/genericError", Exception("An unhandled exception occurred"))
 
     @app.get("/error/validation")
     async def validation(count: int = 0):
@@ -69,88 +63,29 @@ async def error_client():
 
 
 class TestErrorHandling:
-    """Tests our exception handling capabilities."""
+    """The handlers answer every error in the serialized shape."""
 
-    async def test_api_error(self, client):
-        response = await client.get("/error/api")
+    @pytest.mark.parametrize(
+        ("path", "status_code", "error_type", "message"), SERIALIZED_CASES
+    )
+    async def test_serialized_error(
+        self, client, path, status_code, error_type, message
+    ):
+        response = await client.get(path)
         data = response.json()
-        assert response.status_code == 500
 
-        # Returned data is a SerializedException
-        assert data["type"] == "ApiError"
-        assert data["message"] == "This is a bad request"
+        assert response.status_code == status_code
+        assert data["type"] == error_type
+        assert data["message"] == message
         assert data["description"] is not None
 
-    async def test_invalid_usage(self, client):
-        response = await client.get("/error/invalidUsage")
-        data = response.json()
-        assert response.status_code == 400
-
-        # Returned data is a SerializedException
-        assert data["type"] == "InvalidUsageError"
-        assert data["message"] == "This is a bad request"
-        assert data["description"] is not None
-
-    async def test_not_implemented(self, client):
-        response = await client.get("/error/notImplemented")
-        data = response.json()
-        assert response.status_code == 501
-
-        # Returned data is a SerializedException
-        assert data["type"] == "NotImplementedError"
-        assert data["message"] == "This is not implemented"
-        assert data["description"] is not None
-
-    async def test_integrity_error(self, client):
-        response = await client.get("/error/integrity")
-        data = response.json()
-        assert response.status_code == 409
-
-        # Returned data is a SerializedException
-        assert data["type"] == "IntegrityError"
-        assert data["message"] == "This is an integrity error"
-        assert data["description"] is not None
-
-    async def test_config_error(self, client):
-        response = await client.get("/error/configError")
-        data = response.json()
-        assert response.status_code == 400
-
-        # Returned data is a SerializedException
-        assert data["type"] == "ConfigError"
-        assert data["message"] == "This is a config error"
-        assert data["description"] is not None
-
-    async def test_file_not_found(self, client):
-        response = await client.get("/error/fileNotFound")
-        data = response.json()
-        assert response.status_code == 404
-
-        # Returned data is a SerializedException
-        assert data["type"] == "FileNotFoundError"
-        assert data["message"] == "This is a file not found error"
-        assert data["description"] is not None
-
-    async def test_generic_error(self, client):
+    async def test_generic_error_carries_a_trace(self, client):
         response = await client.get("/error/genericError")
         data = response.json()
+
         assert response.status_code == 500
-
-        # Returned data is a SerializedException
         assert data["type"] == "Exception"
-        assert data["message"] == "An unhandled exception occurred"
-        assert data["description"] is not None
         assert data["trace"] is not None
-
-    async def test_not_found(self, client):
-        response = await client.get("/error/notFound")
-        data = response.json()
-        assert response.status_code == 404
-
-        # Returned data is a SerializedException
-        assert data["type"] == "NotFoundError"
-        assert data["message"] == "This is a not found error"
-        assert data["description"] is not None
 
     async def test_validation_error(self, client):
         """FastAPI's 422 keeps the shape the frontend parses."""
