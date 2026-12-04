@@ -9,7 +9,7 @@ from http import HTTPStatus
 from typing import cast
 
 from confuse import ConfigError
-from fastapi import FastAPI
+from fastapi import FastAPI, status
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 from starlette.types import ExceptionHandler
@@ -45,7 +45,7 @@ async def handle_not_implemented(request, error: NotImplementedError):
             message=str(error),
             description="This feature is not implemented yet",
         ),
-        status_code=501,
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
     )
 
 
@@ -68,7 +68,7 @@ async def handle_config_exception(request, error: ConfigError):
             message=str(error),
             description=error.__doc__,
         ),
-        status_code=400,
+        status_code=status.HTTP_400_BAD_REQUEST,
     )
 
 
@@ -79,7 +79,7 @@ async def handle_file_not_found(request, error: FileNotFoundError):
             message=str(error),
             description="This file was not found",
         ),
-        status_code=404,
+        status_code=status.HTTP_404_NOT_FOUND,
     )
 
 
@@ -133,7 +133,7 @@ async def handle_generic_error(request, exc: Exception):
             description="An unhandled exception occurred",
             trace="".join(traceback.format_tb(exc.__traceback__)),
         ),
-        status_code=500,
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
     )
 
 
@@ -154,5 +154,5 @@ async def handle_validation_error(request, exc: RequestValidationError):
             message="Invalid request parameters",
             description=problems,
         ),
-        status_code=422,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
     )

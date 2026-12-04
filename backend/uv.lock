@@ -358,7 +358,7 @@ requires-dist = [
     { name = "confuse", specifier = ">=2.0.1" },
     { name = "deprecated", specifier = ">=1.2.18" },
     { name = "eyconf", extras = ["pydantic"], specifier = ">=0.8.0" },
-    { name = "fastapi", specifier = ">=0.115.0" },
+    { name = "fastapi", specifier = ">=0.165.0" },
     { name = "libtmux", specifier = ">=0.37.0" },
     { name = "natsort" },
     { name = "numpy" },

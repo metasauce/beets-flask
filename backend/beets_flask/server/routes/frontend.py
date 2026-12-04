@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, status
 from starlette.exceptions import HTTPException
 from starlette.responses import FileResponse
 
@@ -32,7 +32,7 @@ def _dist_dir(request: Request) -> Path:
 def _index(request: Request) -> FileResponse:
     index = _dist_dir(request) / "index.html"
     if not index.is_file():
-        raise HTTPException(status_code=404)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     return _serve(index)
 
 

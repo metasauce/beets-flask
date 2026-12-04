@@ -12,7 +12,7 @@ from importlib.metadata import version
 from typing import TYPE_CHECKING
 
 import aiohttp
-from fastapi import APIRouter
+from fastapi import APIRouter, status
 from starlette.responses import RedirectResponse, Response
 
 from beets_flask.extensions.providers import ART_SOURCES
@@ -110,7 +110,7 @@ async def _serve_art_result(result: ArtResult, session: aiohttp.ClientSession):
 
     for target in result.urls:
         if not target.startswith(("http://", "https://")):
-            return RedirectResponse(target, status_code=302)
+            return RedirectResponse(target, status_code=status.HTTP_302_FOUND)
 
     image = await fetch_image(session, result.urls)
     if image is None:

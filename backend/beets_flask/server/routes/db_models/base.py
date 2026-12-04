@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, TypeVar
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, status
 from sqlalchemy import select
 
 from beets_flask.database import db_session_factory
@@ -74,7 +74,10 @@ class ModelAPIRouter[T: Base]:
         with db_session_factory() as session:
             item = self.model.get_by(self.model.id == id, session=session)
             if not item:
-                raise InvalidUsageError(f"Item with id {id} not found", status_code=404)
+                raise InvalidUsageError(
+                    f"Item with id {id} not found",
+                    status_code=status.HTTP_404_NOT_FOUND,
+                )
 
             return item.to_dict()
 

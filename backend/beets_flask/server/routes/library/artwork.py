@@ -4,7 +4,7 @@ from typing import cast
 from urllib.parse import urlencode, urlsplit
 
 from beets import util as beets_util
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, status
 from mediafile import Image, MediaFile  # comes with the beets install
 from PIL import Image as PILImage
 from starlette.responses import RedirectResponse, Response
@@ -150,7 +150,7 @@ def album_art(
 
     url = urlsplit(str(request.url_for("item_art", item_id=str(items[0].id)))).path
     url += "?" + urlencode({"index": idx, "size": size})
-    return RedirectResponse(url, status_code=302)
+    return RedirectResponse(url, status_code=status.HTTP_302_FOUND)
 
 
 # -------------------------------- File Routes ------------------------------- #

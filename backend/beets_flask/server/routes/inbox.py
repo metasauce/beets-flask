@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from cachetools import Cache
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, status
 from sqlalchemy import func, select
 from starlette.responses import PlainTextResponse
 
@@ -130,7 +130,7 @@ def get_folder(params: dict[str, Any] = Body(...)):
     if folder is None:
         raise InvalidUsageError(
             f"Could not find folder with {folder_hash=} or path {folder_path=}.",
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
         )
 
     return folder

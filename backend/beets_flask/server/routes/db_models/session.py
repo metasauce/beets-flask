@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any, TypedDict
 
-from fastapi import Body, Query
+from fastapi import Body, Query, status
 from rq.job import Job
 from sqlalchemy import func, select
 from sqlalchemy.orm import aliased
@@ -108,7 +108,8 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
         if not folder_hash and not folder_path:
             raise InvalidUsageError(
-                "Provide one folder hash OR one folder path", status_code=400
+                "Provide one folder hash OR one folder path",
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
         with db_session_factory() as db_session:
@@ -125,7 +126,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
                 # we manually handle this in sessionQueryOptions.
                 raise NotFoundError(
                     f"Item with {folder_hash=} {folder_path=} not found",
-                    status_code=200,
+                    status_code=status.HTTP_200_OK,
                 )
 
             mapper = SessionStateMapper(want_to_serialize=True)
@@ -160,11 +161,15 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
         """
         if len(folder_hashes) == 0:
-            raise InvalidUsageError("Provide at least one folder hash", status_code=400)
+            raise InvalidUsageError(
+                "Provide at least one folder hash",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
 
         if len(folder_hashes) != len(folder_paths):
             raise InvalidUsageError(
-                "Provide the same number of folder hashes and paths", status_code=400
+                "Provide the same number of folder hashes and paths",
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
         with db_session_factory() as db_session:
@@ -381,7 +386,8 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
         if len(folder_hashes) != len(folder_paths):
             raise InvalidUsageError(
-                "Provide the same number of folder hashes and paths", status_code=400
+                "Provide the same number of folder hashes and paths",
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
         stats: list[FolderStatusUpdate] = []
