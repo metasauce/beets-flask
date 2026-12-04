@@ -12,8 +12,6 @@ from beets_flask.config import get_config
 from beets_flask.dir_size import dir_size
 from beets_flask.importer.types import BEETS_DB_MULTI_VALUE_DELIMITER
 
-from ..deps import LibraryDep
-
 stats_router = APIRouter()
 
 __all__ = ["stats_router"]
@@ -82,7 +80,7 @@ def _query_library_stats() -> dict[str, int | None]:
 
 
 @stats_router.get("/stats")
-async def stats(_lib: LibraryDep):
+async def stats():
     """Get library statistics."""
     config_dir = get_config().data.directory
     library_stats = await run_in_threadpool(_query_library_stats)

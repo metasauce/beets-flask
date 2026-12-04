@@ -25,8 +25,6 @@ from beets_flask.config import get_config
 from beets_flask.logger import log
 from beets_flask.server.exceptions import IntegrityError, NotFoundError
 
-from ..deps import LibraryDep
-
 audio_router = APIRouter()
 
 if TYPE_CHECKING:
@@ -56,7 +54,7 @@ def _item_audio_path(item_id: int) -> tuple[str | None, bool]:
 
 
 @audio_router.get("/item/{item_id:int}/audio")
-async def item_audio(item_id: int, _lib: LibraryDep):
+async def item_audio(item_id: int):
     """Get the raw item data.
 
     For streaming the audio file directly to the client.
@@ -77,7 +75,7 @@ async def item_audio(item_id: int, _lib: LibraryDep):
 
 
 @audio_router.get("/item/{item_id:int}/audio/peaks")
-async def item_audio_peaks(item_id: int, _lib: LibraryDep):
+async def item_audio_peaks(item_id: int):
     """Get the raw item data.
 
     For streaming the audio file directly to the client.

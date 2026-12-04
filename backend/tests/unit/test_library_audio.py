@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from beets_flask.server.exceptions import IntegrityError, NotFoundError
-from beets_flask.server.routes.library import audio
+from beets_flask.server.routes.deps import get_library
+from beets_flask.server.routes.library import audio, stats
 
 
 @pytest.mark.asyncio
@@ -38,7 +39,7 @@ async def test_item_audio_lookup_does_not_block_loop_and_closes_on_worker_thread
 
     monkeypatch.setattr(audio, "transcode_to_webm", transcode)
     event_loop_thread = threading.get_ident()
-    route_task = asyncio.create_task(audio.item_audio(17, None))
+    route_task = asyncio.create_task(audio.item_audio(17))
 
     assert await asyncio.to_thread(started.wait, 1)
     await asyncio.sleep(0.02)
@@ -63,7 +64,7 @@ async def test_item_audio_preserves_missing_item_and_file_errors(tmp_path, monke
 
     monkeypatch.setattr(audio, "_open_library", lambda config: MissingItemLibrary())
     with pytest.raises(NotFoundError):
-        await audio.item_audio(17, None)
+        await audio.item_audio(17)
 
     missing_file = tmp_path / "missing.mp3"
 
@@ -76,7 +77,18 @@ async def test_item_audio_preserves_missing_item_and_file_errors(tmp_path, monke
 
     monkeypatch.setattr(audio, "_open_library", lambda config: MissingFileLibrary())
     with pytest.raises(IntegrityError):
-        await audio.item_audio(17, None)
+        await audio.item_audio(17)
+
+
+def test_audio_and_stats_routes_do_not_open_a_request_library():
+    routes = [*audio.audio_router.routes, *stats.stats_router.routes]
+    dependencies = {
+        dependency.call
+        for route in routes
+        for dependency in route.dependant.dependencies
+    }
+
+    assert get_library not in dependencies
 
 
 @pytest.mark.asyncio
