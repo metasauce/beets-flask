@@ -129,20 +129,3 @@ def pop_folder_params(
         raise InvalidUsageError("folder_hashes and folder_paths cannot be empty")
 
     return folder_hashes, folder_paths
-
-
-def pop_paths_param(params: dict, key: str, default: D | None = None) -> list[Path] | D:
-    """Safely retrieves a path parameter from the request args."""
-
-    def ensure_list_of_path(obj) -> list[Path]:
-        if not isinstance(obj, list):
-            return [Path(obj)]
-        return [Path(o) for o in obj]
-
-    return pop_query_param(
-        params=params,
-        key=key,
-        convert_func=ensure_list_of_path,
-        default=default,
-        error_message=f"Invalid parameter '{key}'",
-    )
