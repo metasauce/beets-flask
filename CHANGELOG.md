@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- New config option `gui.library.create_indexes` (default: false). If enabled, beets-flask creates two indexes on the beets library at startup (`beets_flask_items_added` on `items (added, id, mtime, length)` and `beets_flask_items_artist_added` on `items (artist, added)`), so that paging through items, the artist list and the library stats stay fast for large libraries. Creating them takes a few seconds once. Disabling the option removes them again at the next startup.
+
 ### Fixed
 
 - Paging through the library items no longer slows down with the size of the library. Each page used to read every item of the library from the database (6 s per page for 125k items), now only the items of the page are read.

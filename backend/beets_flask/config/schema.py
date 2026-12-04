@@ -116,6 +116,7 @@ class InboxFolderSchema:
 @dataclass
 class LibrarySectionSchema:
     readonly: bool = False
+    create_indexes: bool = False
     artist_separators: list[str] = field(default_factory=lambda: [",", ";", "&"])
 
 
