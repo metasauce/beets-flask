@@ -27,7 +27,6 @@ from ..deps import LibraryDep
 audio_router = APIRouter()
 
 if TYPE_CHECKING:
-    # For type hinting the global g object
     from collections.abc import AsyncIterator, Hashable
 
 

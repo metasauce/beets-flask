@@ -17,7 +17,6 @@ from beets_flask.server.exceptions import IntegrityError, NotFoundError
 from ..deps import LibraryDep
 
 if TYPE_CHECKING:
-    # For type hinting the global g object
     from pathlib import Path
 
 
