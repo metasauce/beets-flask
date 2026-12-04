@@ -13,7 +13,8 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
 ]
 dependencies = [
-    "fastapi>=0.115.0",
+    # max_body_size on FastAPI(...) landed in 0.165
+    "fastapi>=0.165.0",
     "confuse>=2.0.1",
     "beets==2.14.0",
     "sqlalchemy>=2.0.35",
