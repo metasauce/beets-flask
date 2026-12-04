@@ -9,21 +9,13 @@ from http import HTTPStatus
 from typing import cast
 
 from confuse import ConfigError
-from fastapi import APIRouter, FastAPI
+from fastapi import FastAPI
 from starlette.exceptions import HTTPException
 from starlette.types import ExceptionHandler
 
 from beets_flask import log
-from beets_flask.server.exceptions import (
-    ApiError,
-    IntegrityError,
-    InvalidUsageError,
-    NotFoundError,
-    SerializedException,
-)
+from beets_flask.server.exceptions import ApiError, SerializedException
 from beets_flask.server.responses import JSONResponse
-
-error_router = APIRouter()
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -139,43 +131,3 @@ async def handle_generic_error(request, exc: Exception):
         ),
         status_code=500,
     )
-
-
-@error_router.get("/error/api")
-async def error():
-    raise ApiError("This is a bad request")
-
-
-@error_router.get("/error/invalidUsage")
-async def invalid_usage():
-    raise InvalidUsageError("This is a bad request")
-
-
-@error_router.get("/error/notFound")
-async def not_found():
-    raise NotFoundError("This is a not found error")
-
-
-@error_router.get("/error/integrity")
-async def integrity():
-    raise IntegrityError("This is an integrity error")
-
-
-@error_router.get("/error/notImplemented")
-async def not_implemented():
-    raise NotImplementedError("This is not implemented")
-
-
-@error_router.get("/error/configError")
-async def config_error():
-    raise ConfigError("This is a config error")
-
-
-@error_router.get("/error/fileNotFound")
-async def file_not_found():
-    raise FileNotFoundError("This is a file not found error")
-
-
-@error_router.get("/error/genericError")
-async def generic_error():
-    raise Exception("An unhandled exception occurred")
