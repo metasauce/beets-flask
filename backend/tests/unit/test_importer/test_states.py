@@ -177,9 +177,10 @@ class TestCandidateState(StateTest):
         ]
         candidate = TaskState(task).candidate_states[0]
 
+        # Set via update, which validates like loading the config file
         config = get_config()
         old_keys = config.data.import_.duplicate_keys.album
-        config.data.import_.duplicate_keys.album = keys
+        config.update({"import": {"duplicate_keys": {"album": keys}}})
         try:
             duplicates = candidate.identify_duplicates(self.beets_lib)
         finally:
