@@ -10,7 +10,6 @@ from beets_flask.server.responses import JSONResponse
 from .art_preview import art_router
 from .config import config_router
 from .db_models import register_state_models
-from .deps import DBSessionDep
 from .exception import register_exception_handlers
 from .file_upload import file_upload_router
 from .frontend import frontend_router
@@ -28,7 +27,6 @@ def register_routes(app: FastAPI) -> None:
     """
     api = FastAPI(
         default_response_class=JSONResponse,
-        dependencies=[DBSessionDep],
         docs_url=None,
         redoc_url=None,
         openapi_url=None,

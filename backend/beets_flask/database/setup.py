@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import threading
 from contextlib import contextmanager
-from contextvars import ContextVar, Token
 
-from sqlalchemy import Engine, create_engine
-from sqlalchemy.orm import Session, scoped_session, sessionmaker
-from sqlalchemy.pool import QueuePool, StaticPool
+from sqlalchemy import Connection, Engine, create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import QueuePool
 
 from beets_flask.config import get_server_config
 from beets_flask.logger import log
@@ -14,28 +12,8 @@ from beets_flask.logger import log
 from .models import Base
 
 engine: Engine | None = None
-session_factory: scoped_session[Session]
-
-# Request scope for the scoped session. Threads are not a usable scope: FastAPI
-# runs sync handlers in a threadpool, so the thread that opens a session is not
-# the thread that has to discard it.
-_session_scope: ContextVar[object | None] = ContextVar("db_session_scope", default=None)
-
-
-def _scope_key() -> object:
-    """Group sessions by request; fall back to the thread outside one."""
-    scope = _session_scope.get()
-    return scope if scope is not None else threading.get_ident()
-
-
-def new_session_scope() -> Token[object | None]:
-    """Start a fresh session scope for the current request."""
-    return _session_scope.set(object())
-
-
-def reset_session_scope(token: Token[object | None]) -> None:
-    """Leave the scope created by :func:`new_session_scope`."""
-    _session_scope.reset(token)
+session_factory: sessionmaker[Session]
+_keepalive: Connection | None = None
 
 
 def setup_database() -> None:
@@ -53,7 +31,12 @@ def setup_database() -> None:
 
 
 def dispose_database() -> None:
-    """Close pooled connections held by the engine."""
+    """Close pooled connections held by the engine.
+
+    The keepalive connection is left alone: it is what keeps an in-memory
+    database (and its schema) alive across a shutdown that is not process exit,
+    such as an ASGI lifespan ending inside the test suite.
+    """
     if engine is not None:
         engine.dispose()
 
@@ -62,27 +45,25 @@ def _setup_factory():
     """Create the shared SQLAlchemy engine and session factory."""
     global engine
     global session_factory
+    global _keepalive
 
     uri = get_server_config()["DATABASE_URI"]
-    if ":memory:" in uri or uri.rstrip("/") == "sqlite:":
-        # A shared in-memory database only exists while its single connection
-        # lives, and every session has to see the same schema.
-        engine = create_engine(
-            uri, poolclass=StaticPool, connect_args={"check_same_thread": False}
-        )
-    else:
-        engine = create_engine(
-            uri,
-            # The following arguments help save some RAM by reducing idle connections
-            poolclass=QueuePool,
-            pool_size=5,  # Max active connections (was unlimited)
-            max_overflow=10,  # Queue overflow
-            pool_recycle=3600,  # Recycle stale connections
-            pool_pre_ping=True,  # Validate before use
-        )
-    session_factory = scoped_session(
-        sessionmaker(bind=engine, expire_on_commit=False), scopefunc=_scope_key
+    engine = create_engine(
+        uri,
+        # The following arguments help save some RAM by reducing idle connections
+        poolclass=QueuePool,
+        pool_size=5,  # Max active connections (was unlimited)
+        max_overflow=10,  # Queue overflow
+        pool_recycle=3600,  # Recycle stale connections
+        pool_pre_ping=True,  # Validate before use
+        # Handlers run in a threadpool, so connections move between threads.
+        connect_args={"check_same_thread": False},
     )
+    if "mode=memory" in uri or ":memory:" in uri:
+        # An in-memory database lives only while a connection is open, so pin one
+        # for the lifetime of the engine.
+        _keepalive = engine.connect()
+    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
 
 
 @contextmanager

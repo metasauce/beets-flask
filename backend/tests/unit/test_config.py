@@ -31,35 +31,16 @@ def hide_config():
 
 
 class TestConfig:
-    def test_testing_database_directory_is_created_only_for_testing(
-        self, tmp_path, monkeypatch
-    ):
-        created_dirs: list[Path] = []
-
-        def make_temp_dir(prefix):
-            directory = tmp_path / f"{prefix}{len(created_dirs)}"
-            directory.mkdir()
-            created_dirs.append(directory)
-            return str(directory)
-
-        monkeypatch.setattr(server_config.tempfile, "mkdtemp", make_temp_dir)
-        monkeypatch.setattr(server_config, "testing_db_dir", None)
+    def test_testing_uses_an_in_memory_database(self):
+        """Only the testing config runs against memory; dev writes a file."""
         previous_config = server_config.config
 
-        server_config.init_server_config("dev_local")
-        assert created_dirs == []
+        testing_uri = server_config.init_server_config("test").DATABASE_URI
+        assert "mode=memory" in testing_uri
+        assert (
+            "memory" not in server_config.init_server_config("dev_local").DATABASE_URI
+        )
 
-        config = server_config.init_server_config("test")
-        test_dir = created_dirs[0]
-        assert test_dir.is_dir()
-        assert config.DATABASE_URI == f"sqlite:///{test_dir / 'test.db'}"
-
-        second_config = server_config.init_server_config("test")
-        assert len(created_dirs) == 1
-        assert second_config.DATABASE_URI == config.DATABASE_URI
-
-        shutil.rmtree(test_dir)
-        assert not test_dir.exists()
         server_config.config = previous_config
 
     def test_path_getters(self):

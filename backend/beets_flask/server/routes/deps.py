@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
 from typing import Annotated
 
 from beets.library import Library
@@ -25,29 +25,6 @@ def get_library() -> Iterator[Library]:
     finally:
         lib._close()
 
-
-async def scoped_session() -> AsyncIterator[None]:
-    """Give the request its own database session scope and discard it after.
-
-    Handlers may run in a threadpool, so the scope cannot be thread-local; a
-    ``ContextVar`` follows the request across threads instead.
-    """
-    from beets_flask.database import setup as database_setup
-
-    token = database_setup.new_session_scope()
-    try:
-        yield
-    finally:
-        # Only present once the engine is set up; an early failure must keep its
-        # original exception.
-        factory = getattr(database_setup, "session_factory", None)
-        if factory is not None:
-            factory.remove()
-        database_setup.reset_session_scope(token)
-
-
-DBSessionDep = Depends(scoped_session)
-"""Request-scoped database-session lifecycle dependency for the API."""
 
 LibraryDep = Annotated[Library, Depends(get_library)]
 """Beets library of this instance, opened once per request."""

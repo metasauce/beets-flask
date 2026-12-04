@@ -375,6 +375,8 @@ class TestImportBest(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
         """Tests that candidates can be added after a NoCandidatesFoundError
         and the exception is cleared"""
 
+        # the session above may hold a stale copy of rows another session wrote
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         s_state_indb = db_session.execute(stmt).scalar()
 
@@ -401,6 +403,8 @@ class TestImportBest(SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryM
         assert exc is None, "Should not return an error"
 
         # Refetch state from db
+        # the session above may hold a stale copy of rows another session wrote
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         s_state_indb = db_session.execute(stmt).scalar()
         assert s_state_indb is not None
@@ -785,6 +789,8 @@ class TestImportAutoFails(
         return path
 
     async def test_import_auto_fails(self, db_session: Session, path: Path):
+        # the session above may hold a stale copy of rows another session wrote
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         assert db_session.execute(stmt).scalar() is None, (
             "Database should be empty before the test"
@@ -812,6 +818,8 @@ class TestImportAutoFails(
         assert self.statuses[3].status == FolderStatus.FAILED
         assert len(self.beets_lib.albums()) == 0  # one from the previous test
 
+        # the session above may hold a stale copy of rows another session wrote
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         s_state_indb = db_session.execute(stmt).scalar()
         assert s_state_indb is not None
@@ -827,6 +835,8 @@ class TestImportAutoFails(
         assert exc is None, "Should not return an error"
 
         # The database session state should not contain an exception anymore
+        # the session above may hold a stale copy of rows another session wrote
+        db_session.expire_all()
         stmt = select(SessionStateInDb).order_by(SessionStateInDb.created_at.desc())
         s_state_indb = db_session.execute(stmt).scalar()
         assert s_state_indb is not None
@@ -859,6 +869,8 @@ class TestChooseCandidatesSingleTask(
         assert exc is None, "Should not return an error"
 
         # Check db contains the tagged folder
+        # the session above may hold a stale copy of rows another session wrote
+        db_session.expire_all()
         stmt = select(SessionStateInDb)
         s_state_indb = db_session.execute(stmt).scalar()
 
@@ -878,6 +890,8 @@ class TestChooseCandidatesSingleTask(
         assert exc is None, "Should not return an error"
 
         # Check db still contains one tagged folder
+        # the session above may hold a stale copy of rows another session wrote
+        db_session.expire_all()
         stmt = select(SessionStateInDb)
         s_state_indb = db_session.execute(stmt).scalar()
         assert s_state_indb is not None

@@ -10,8 +10,6 @@ The configuration classes are parsed by `init_server_config`.
 from __future__ import annotations
 
 import os
-import tempfile
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..logger import log
@@ -43,24 +41,11 @@ class ServerConfig:
         return getattr(self, key)
 
 
-# Set when Testing is initialized. The directory is removed when the test
-# session tears down.
-testing_db_dir: Path | None = None
-
-
 class Testing(ServerConfig):
     TESTING = True
-
-    def __init__(self):
-        global testing_db_dir
-
-        # A file database, because sessions use the regular pool and may be open
-        # concurrently.
-        if testing_db_dir is None or not testing_db_dir.exists():
-            testing_db_dir = Path(tempfile.mkdtemp(prefix="beets-flask-test-"))
-        # The path matters to the migration helper, which derives a backup file
-        # name from it.
-        self.DATABASE_URI = f"sqlite:///{testing_db_dir / 'test.db'}"
+    # Shared-cache in-memory database: every connection sees the same schema and
+    # setup_database pins one connection so it survives the request.
+    DATABASE_URI = "sqlite:///file:beetsflask-test?mode=memory&cache=shared&uri=true"
 
 
 class DevelopmentLocal(ServerConfig):
