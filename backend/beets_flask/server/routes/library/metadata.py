@@ -14,7 +14,7 @@ from tinytag import TinyTag
 
 from beets_flask.server.exceptions import IntegrityError, NotFoundError
 
-from . import g
+from ..deps import LibraryDep
 
 if TYPE_CHECKING:
     # For type hinting the global g object
@@ -27,12 +27,12 @@ metadata_router = APIRouter()
 __all__ = ["metadata_router"]
 
 
-@metadata_router.api_route("/item/{item_id:int}/metadata", methods=["GET"])
-async def item_metadata(item_id: int):
+@metadata_router.get("/item/{item_id:int}/metadata")
+async def item_metadata(item_id: int, lib: LibraryDep):
     # Item from beets library
     # FIXME: The following should be made into a common function
     # it is also used in artwork.py
-    item = g.lib.get_item(item_id)
+    item = lib.get_item(item_id)
     if not item:
         raise NotFoundError(f"Item with beets_id:'{item_id}' not found in beets db.")
 
@@ -46,7 +46,7 @@ async def item_metadata(item_id: int):
     return _get_metadata(item_path)
 
 
-@metadata_router.api_route("/file/{filepath}/metadata", methods=["GET"])
+@metadata_router.get("/file/{filepath}/metadata")
 async def file_metadata(filepath: str):
     """Get metadata for a file given its path.
 

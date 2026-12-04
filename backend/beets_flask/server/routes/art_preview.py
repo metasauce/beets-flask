@@ -17,7 +17,6 @@ from starlette.responses import RedirectResponse, Response
 
 from beets_flask.extensions.providers import ART_SOURCES
 from beets_flask.logger import log
-from beets_flask.server.context import request
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
 
 if TYPE_CHECKING:
@@ -26,10 +25,9 @@ if TYPE_CHECKING:
 art_router = APIRouter(prefix="/art")
 
 
-@art_router.api_route("", methods=["GET"])
-async def redirect_external_art():
+@art_router.get("")
+async def redirect_external_art(url: str | None = None):
     """Resolve cover art for external release URLs used in preview mode."""
-    url = request.args.get("url")
     if not url:
         raise InvalidUsageError("Missing required 'url' query parameter.")
 

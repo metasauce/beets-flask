@@ -12,14 +12,14 @@ from beets_flask.server.responses import JSONResponse
 config_router = APIRouter(prefix="/config")
 
 
-@config_router.api_route("/all", methods=["GET"])
+@config_router.get("/all")
 async def get_all():
     """Get nested dict representing the full (but redacted) beets config."""
     config = get_config()
     return JSONResponse(_serializable(config.beets_config.flatten(redact=True)))
 
 
-@config_router.api_route("/", methods=["GET"])
+@config_router.get("/")
 async def get_basic():
     """Get the config settings needed for the gui."""
     config = get_config()
@@ -34,7 +34,7 @@ async def get_basic():
     )
 
 
-@config_router.api_route("/yaml/beets", methods=["GET"])
+@config_router.get("/yaml/beets")
 async def get_raw_beets():
     """Get the raw config yaml file."""
     config = get_config()
@@ -44,7 +44,7 @@ async def get_raw_beets():
     return JSONResponse({"path": path, "content": content})
 
 
-@config_router.api_route("/yaml", methods=["GET"])
+@config_router.get("/yaml")
 async def get_raw():
     """Get the raw config yaml file for beets-flask."""
     config = get_config()
@@ -54,7 +54,7 @@ async def get_raw():
     return JSONResponse({"path": path, "content": content})
 
 
-@config_router.api_route("/refresh", methods=["POST"])
+@config_router.post("/refresh")
 async def refresh():
     """Refresh the config object.
 

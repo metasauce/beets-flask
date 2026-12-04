@@ -1,12 +1,11 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, TypeVar
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from sqlalchemy import select
 
 from beets_flask.database import db_session_factory
 from beets_flask.database.models.base import Base
-from beets_flask.server.context import request
 from beets_flask.server.responses import JSONResponse
 from beets_flask.server.routes.exception import InvalidUsageError
 from beets_flask.server.utility import pop_query_param
@@ -41,12 +40,12 @@ class ModelAPIRouter[T: Base]:
 
     def _register_routes(self) -> None:
         """Register the routes for this router."""
-        self.router.api_route("/", methods=["GET"])(self.get_all)
-        self.router.api_route("/id/{id}", methods=["GET"])(self.get_by_id)
-        self.router.api_route("/id/{id}", methods=["DELETE"])(self.delete_by_id)
+        self.router.get("/")(self.get_all)
+        self.router.get("/id/{id}")(self.get_by_id)
+        self.router.delete("/id/{id}")(self.delete_by_id)
 
-    async def get_all(self):
-        params = dict(request.args)
+    async def get_all(self, request: Request):
+        params = dict(request.query_params)
         # Cursor is encoded as a string in the format "datetime,id" where date
         # is the creation date as integer and id is the id of the item.
         cursor = pop_query_param(
@@ -66,7 +65,7 @@ class ModelAPIRouter[T: Base]:
         cursor_str = _cursor_to_string(next_cursor)
 
         if cursor_str is not None:
-            next = f"{request.path}?cursor={cursor_str}&n_items={n_items}"
+            next = f"{request.url.path}?cursor={cursor_str}&n_items={n_items}"
         else:
             next = None
         return {"items": items, "next": next}

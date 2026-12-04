@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
+from fastapi import Body, Query
 from rq.job import Job
 from sqlalchemy import func, select
 from sqlalchemy.orm import aliased
@@ -27,7 +28,6 @@ from beets_flask.database.models.states import (
 )
 from beets_flask.importer.progress import FolderStatus, Progress
 from beets_flask.logger import log
-from beets_flask.server.context import request
 from beets_flask.server.exceptions import (
     InvalidUsageError,
     NotFoundError,
@@ -87,14 +87,18 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
     def _register_routes(self) -> None:
         """Register the routes for the session router."""
         super()._register_routes()
-        self.router.api_route("/full", methods=["GET"])(self.get_full)
-        self.router.api_route("/status", methods=["GET"])(self.get_status)
-        self.router.api_route("/minimal", methods=["GET"])(self.get_minimal)
+        self.router.get("/full")(self.get_full)
+        self.router.get("/status")(self.get_status)
+        self.router.get("/minimal")(self.get_minimal)
 
-        self.router.api_route("/enqueue", methods=["POST"])(self.enqueue)
-        self.router.api_route("/add_candidates", methods=["POST"])(self.add_candidates)
+        self.router.post("/enqueue")(self.enqueue)
+        self.router.post("/add_candidates")(self.add_candidates)
 
-    async def get_full(self):
+    async def get_full(
+        self,
+        folder_hash: str | None = None,
+        folder_path: str | None = None,
+    ):
         """Returns the most recent session state for a given folder hash or path.
 
         Parameters
@@ -106,9 +110,6 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
             whose content changed.
 
         """
-
-        folder_hash = request.args.get("folder_hash")
-        folder_path = request.args.get("folder_path")
 
         if not folder_hash and not folder_path:
             raise InvalidUsageError(
@@ -136,17 +137,22 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
             live_state = mapper.from_db(item, Context())
             return JSONResponse(live_state.serialize())
 
-    async def get_minimal(self) -> Response:
+    async def get_minimal(
+        self,
+        folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
+        folder_paths: list[str] = Query(default=[], alias="folder_path"),
+    ) -> Response:
         """Get minimal chip info for given folder(s).
 
         Parameters
         ----------
-        folder_hash : list[str]
-            Live content hashes of the folders to check, as repeated query
-            params.
-        folder_path : list[str]
-            Live paths of the folders to check, as repeated query params. Used as a
-            fallback to find sessions for folders whose content changed.
+        folder_hashes : list[str]
+            Live content hashes of the folders to check, sent as repeated
+            ``folder_hash`` query params.
+        folder_paths : list[str]
+            Live paths of the folders to check, sent as repeated ``folder_path``
+            query params. Used as a fallback to find sessions for folders whose
+            content changed.
 
         Returns
         -------
@@ -158,9 +164,6 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
             omitted.
 
         """
-        folder_hashes = request.args.getlist("folder_hash")
-        folder_paths = request.args.getlist("folder_path")
-
         if len(folder_hashes) == 0:
             raise InvalidUsageError("Provide at least one folder hash", status_code=400)
 
@@ -275,7 +278,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
             return JSONResponse(data)
 
-    async def enqueue(self):
+    async def enqueue(self, params: dict[str, Any] = Body(...)):
         """Start a new session or enqueue a job for an existing session.
 
         You need to specify the folder of the album,
@@ -285,7 +288,6 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
         - `kind` (str): The kind of the tag. See `invoker.EnqueueKind`.
 
         """
-        params = await request.get_json()
         folder_hashes, folder_paths = pop_folder_params(params)
         kind = pop_query_param(params, "kind", str)
         if not isinstance(kind, str):
@@ -316,13 +318,12 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
             )
         )
 
-    async def add_candidates(self):
+    async def add_candidates(self, params: dict[str, Any] = Body(...)):
         """Search for new candidates.
 
         Helper function which is pretty similar to enqueue. But only allows for a single
         folder hash and path.
         """
-        params = await request.get_json()
         task_id = pop_query_param(params, "task_id", str)
         session_id = pop_query_param(params, "session_id", str)
 
@@ -377,14 +378,15 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
             )
         )
 
-    async def get_status(self):
+    async def get_status(
+        self,
+        folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
+        folder_paths: list[str] = Query(default=[], alias="folder_path"),
+    ):
         """Get the current import status for the given folder(s).
 
         Without any params, returns the status of all folders.
         """
-
-        folder_hashes = request.args.getlist("folder_hash")
-        folder_paths = request.args.getlist("folder_path")
 
         if len(folder_hashes) != len(folder_paths):
             raise InvalidUsageError(

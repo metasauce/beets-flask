@@ -22,7 +22,7 @@ from starlette.responses import Response, StreamingResponse
 from beets_flask.logger import log
 from beets_flask.server.exceptions import IntegrityError, NotFoundError
 
-from . import g
+from ..deps import LibraryDep
 
 audio_router = APIRouter()
 
@@ -37,13 +37,13 @@ transcode_cache: Cache[Hashable, Any] = TTLCache(
 peaks_cache: Cache[Hashable, Any] = TTLCache(maxsize=128, ttl=60 * 60)  # 1 hour cache
 
 
-@audio_router.api_route("/item/{item_id:int}/audio", methods=["GET"])
-async def item_audio(item_id: int):
+@audio_router.get("/item/{item_id:int}/audio")
+async def item_audio(item_id: int, lib: LibraryDep):
     """Get the raw item data.
 
     For streaming the audio file directly to the client.
     """
-    item = g.lib.get_item(item_id)
+    item = lib.get_item(item_id)
     if not item:
         raise NotFoundError(f"Item with beets_id:'{item_id}' not found in beets db.")
 
@@ -60,13 +60,13 @@ async def item_audio(item_id: int):
     )
 
 
-@audio_router.api_route("/item/{item_id:int}/audio/peaks", methods=["GET"])
-async def item_audio_peaks(item_id: int):
+@audio_router.get("/item/{item_id:int}/audio/peaks")
+async def item_audio_peaks(item_id: int, lib: LibraryDep):
     """Get the raw item data.
 
     For streaming the audio file directly to the client.
     """
-    item = g.lib.get_item(item_id)
+    item = lib.get_item(item_id)
     if not item:
         raise NotFoundError(f"Item with beets_id:'{item_id}' not found in beets db.")
 

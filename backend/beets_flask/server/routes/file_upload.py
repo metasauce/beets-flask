@@ -6,11 +6,10 @@ from pathlib import Path
 from urllib.parse import unquote_plus
 
 import aiofiles
-from fastapi import APIRouter
+from fastapi import APIRouter, Header, Request
 
 from beets_flask.config import get_config
 from beets_flask.logger import log
-from beets_flask.server.context import request
 from beets_flask.server.exceptions import InvalidUsageError
 from beets_flask.server.responses import JSONResponse
 from beets_flask.watchdog.inbox import get_inbox_folders
@@ -18,8 +17,11 @@ from beets_flask.watchdog.inbox import get_inbox_folders
 file_upload_router = APIRouter(prefix="/file_upload")
 
 
-@file_upload_router.api_route("/validate", methods=["POST"])
-async def validate():
+@file_upload_router.post("/validate")
+async def validate(
+    x_filename: str | None = Header(default=None),
+    x_file_target_dir: str | None = Header(default=None),
+):
     """Pre-validate headers for upload.
 
     This is needed as xmlhttprequest does not handle responses gracefully if
@@ -27,13 +29,17 @@ async def validate():
     cant raise exceptions, as returning any response at this point will reset
     the network connection.
     """
-    _get_filename_and_dir()
+    _get_filename_and_dir(x_filename, x_file_target_dir)
 
     return JSONResponse({"status": "ok"}, status_code=200)
 
 
-@file_upload_router.api_route("/", methods=["POST"])
-async def upload():
+@file_upload_router.post("/")
+async def upload(
+    request: Request,
+    x_filename: str | None = Header(default=None),
+    x_file_target_dir: str | None = Header(default=None),
+):
     """Handle file upload.
 
     Intended to be called after /validate (which ensures headers are correct,
@@ -42,7 +48,7 @@ async def upload():
     the backend still raises, but we have no way to let the frontend know.
     """
     # validate
-    filename, filedir = _get_filename_and_dir()
+    filename, filedir = _get_filename_and_dir(x_filename, x_file_target_dir)
     log.info(f"Uploading file '{filename}' to '{filedir}' ...")
 
     temp_path: Path = Path(get_config().data.gui.inbox.temp_dir)
@@ -62,10 +68,9 @@ async def upload():
     return {"status": "ok"}
 
 
-def _get_filename_and_dir() -> tuple[str, Path]:
-    filename = request.headers.get("X-Filename")
-    filedir = request.headers.get("X-File-Target-Dir")
-
+def _get_filename_and_dir(
+    filename: str | None, filedir: str | None
+) -> tuple[str, Path]:
     if not filename or not filedir:
         raise InvalidUsageError(
             "Missing header: X-Filename and X-File-Target-Dir are required"

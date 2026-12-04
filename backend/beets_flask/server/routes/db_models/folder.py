@@ -17,7 +17,7 @@ class FolderAPIRouter(ModelAPIRouter[FolderInDb]):
     def _register_routes(self):
         super()._register_routes()
         # Register any additional routes specific to Folder here
-        self.router.api_route("/by_task/{gui_id}", methods=["GET"])(self.get_by_taskid)
+        self.router.get("/by_task/{gui_id}")(self.get_by_taskid)
 
     async def get_by_taskid(self, gui_id: str):
         """Get a folder by an import gui id.

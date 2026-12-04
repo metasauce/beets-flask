@@ -18,10 +18,9 @@ session_factory: scoped_session[Session]
 def setup_database() -> None:
     """Initialize the engine and scoped session factory from server config.
 
-    Quart previously accepted the app here so it could register a
-    ``teardown_appcontext`` callback. FastAPI's request middleware now removes the
-    scoped session after each request; this function only configures the database
-    and applies the optional startup reset.
+    The scoped session is removed by the request middleware in ``server.app``;
+    this function only configures the database and applies the optional startup
+    reset.
     """
     _setup_factory()
     if get_server_config()["RESET_DB_ON_START"]:

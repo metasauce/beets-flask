@@ -10,38 +10,33 @@ import datetime
 import json
 import os
 from dataclasses import dataclass
-from functools import wraps
 from typing import (
     TYPE_CHECKING,
     Any,
     Literal,
     NotRequired,
-    ParamSpec,
     TypedDict,
     TypeVar,
     cast,
 )
 
 from beets import util as beets_util
-from beets.dbcore import Model, Query, Results
+from beets.dbcore import Model, Query
 from beets.dbcore.sort import Sort
 from beets.library import Album, Item, Library, parse_query_string
-from fastapi import APIRouter
-from starlette.exceptions import HTTPException
+from fastapi import APIRouter, Request
 
 from beets_flask.config import get_config
 from beets_flask.logger import log
-from beets_flask.server.context import request
 from beets_flask.server.exceptions import NotFoundError
 from beets_flask.server.responses import JSONResponse
 from beets_flask.server.routes.exception import InvalidUsageError
 from beets_flask.server.utility import pop_query_param
 
-from . import g
+from ..deps import LibraryDep
 
 if TYPE_CHECKING:
-    # For type hinting the global g object
-    from collections.abc import Awaitable, Callable, Sequence
+    from collections.abc import Sequence
 
     from starlette.responses import Response
 
@@ -52,137 +47,76 @@ resource_router = APIRouter()
 T = TypeVar("T", bound=Item | Album)
 
 
-def delete_files():
-    """Return whether the current delete request should remove the selected files."""
-    return request.args.get("delete") is not None
+def _resource_response(request: Request, entity: Item | Album) -> Response:
+    """Serialize one resource, honouring the ``expand`` and ``minimal`` flags."""
+    return JSONResponse(
+        _rep(
+            entity,
+            expand=request.query_params.get("expand") is not None,
+            minimal=request.query_params.get("minimal") is not None,
+        )
+    )
 
 
-def expanded_response():
-    """Check if request is for an expanded response.
-
-    Return whether the current request is for an expanded response.
-    """
-    return request.args.get("expand") is not None
-
-
-def minimal_response():
-    """Check if request is for a minimal response.
-
-    Normal requests contain full info, minimal ones only have item ids and names.
-    """
-    return request.args.get("minimal") is not None
+def _get_album(album_id: int, lib: Library) -> Album:
+    album = lib.get_album(album_id)
+    if not album:
+        raise NotFoundError(f"Album with beets_id:'{album_id}' not found in beets db.")
+    return album
 
 
-def resource_query[T: Item | Album](
-    type: type[T], patchable: bool = False
-) -> Callable[..., Callable[[str], Awaitable[Response]]]:
-    """Decorate a function to handle RESTful HTTP queries for resources."""
-
-    def make_response(
-        query_func: Callable[[str], Awaitable[Results[T]]],
-    ) -> Callable[[str], Awaitable[Response]]:
-        @wraps(query_func)
-        async def wrapper(query: str) -> Response:
-            # we set the route to use a path converter before us,
-            # so queries is a single string.
-            # edgecase: trailing escape character `\` would crash. we should
-            # also avoid this in the frontend.
-            if query.endswith("\\") and (len(query) - len(query.rstrip("\\"))) % 2 == 1:
-                # only remove the last character if it is a single escape character
-                query = query[:-1]
-
-            entities: Sequence[T] = [e for e in await query_func(query)]
-
-            method = request.method
-
-            if method == "DELETE":
-                delete_entities(entities, delete_files())
-                return JSONResponse({"deleted": True})
-            elif method == "PATCH" and patchable:
-                entities = update_entities(entities, await request.get_json())
-            elif method == "GET":
-                pass
-            else:
-                raise HTTPException(status_code=405)
-
-            # Return the entities
-            return JSONResponse(
-                [
-                    _rep(
-                        entity,
-                        expand=expanded_response(),
-                        minimal=minimal_response(),
-                    )
-                    for entity in entities
-                ]
-            )
-
-        return wrapper
-
-    return make_response
-
-
-P = ParamSpec("P")
-
-
-def resource[T: Item | Album](
-    type: type[T], patchable: bool = False
-) -> Callable[..., Callable[P, Awaitable[Response]]]:
-    """Decorate a function to handle RESTful HTTP requests for resources."""
-
-    def make_response(
-        get_func: Callable[P, Awaitable[T]],
-    ) -> Callable[P, Awaitable[Response]]:
-        @wraps(get_func)
-        async def wrapper(*args: P.args, **kwargs: P.kwargs) -> Response:
-            entity = await get_func(*args, **kwargs)
-
-            method = request.method
-
-            if method == "DELETE":
-                delete_entities([entity], delete_files())
-                return JSONResponse({"deleted": True})
-            elif method == "PATCH":
-                entity = update_entities([entity], await request.get_json())[0]
-            elif method == "GET":
-                pass
-            else:
-                raise HTTPException(status_code=405)
-
-            # Return the entity
-            return JSONResponse(
-                _rep(
-                    entity,
-                    expand=expanded_response(),
-                    minimal=minimal_response(),
-                )
-            )
-
-        return wrapper
-
-    return make_response
+def _get_item(item_id: int, lib: Library) -> Item:
+    item = lib.get_item(item_id)
+    if not item:
+        raise NotFoundError(f"Item with beets_id:'{item_id}' not found in beets db.")
+    return item
 
 
 # ---------------------------------- Albums ---------------------------------- #
 
 
-@resource_router.api_route("/album/{id:int}", methods=["GET", "DELETE", "PATCH"])
-@resource(Album, patchable=False)
-async def album(id: int):
-    item = g.lib.get_album(id)
-    if not item:
-        raise NotFoundError(f"Album with beets_id:'{id}' not found in beets db.")
-    return item
+@resource_router.get("/album/{id:int}")
+async def album_get(
+    id: int,
+    request: Request,
+    lib: LibraryDep,
+) -> Response:
+    return _resource_response(request, _get_album(id, lib))
 
 
-@resource_router.api_route("/album/bf_id/{bf_id}", methods=["GET"])
-@resource(Album, patchable=False)
-async def album_by_bf_id(bf_id: str):
+@resource_router.delete("/album/{id:int}")
+async def album_delete(
+    id: int,
+    request: Request,
+    lib: LibraryDep,
+) -> Response:
+    delete_files = request.query_params.get("delete") is not None
+    delete_entities([_get_album(id, lib)], delete_files)
+    return JSONResponse({"deleted": True})
+
+
+@resource_router.patch("/album/{id:int}")
+async def album_patch(
+    id: int,
+    request: Request,
+    payload: dict[str, Any],
+    lib: LibraryDep,
+) -> Response:
+    updated = update_entities([_get_album(id, lib)], payload)[0]
+    return _resource_response(request, updated)
+
+
+@resource_router.get("/album/bf_id/{bf_id}")
+async def album_by_bf_id(
+    bf_id: str,
+    request: Request,
+    lib: LibraryDep,
+) -> Response:
     """Get album by beets flask import id.
 
     Only works if album was imported with beets flask.
     """
-    albums = g.lib.albums(f"gui_import_id:{bf_id}")
+    albums = lib.albums(f"gui_import_id:{bf_id}")
     if len(albums) == 0:
         raise NotFoundError(
             f"Album with gui_import_id:'{bf_id}' not found in beets db."
@@ -193,19 +127,22 @@ async def album_by_bf_id(bf_id: str):
             f"Multiple albums with gui_import_id:'{bf_id}' found in beets db. "
             f"Returning first one."
         )
-    album = albums[0]
-    return album
+    return _resource_response(request, albums[0])
 
 
-@resource_router.api_route("/albums", methods=["GET"])
-@resource_router.api_route("/albums/{query:path}", methods=["GET"])
-async def all_albums(query: str = ""):
+@resource_router.get("/albums")
+@resource_router.get("/albums/{query:path}")
+async def all_albums(
+    request: Request,
+    lib: LibraryDep,
+    query: str = "",
+):
     """Get all albums in the library.
 
     If a query is provided, it will be used to filter the albums.
     """
     log.debug(f"Album query: {query}")
-    params = dict(request.args)
+    params = dict(request.query_params)
 
     cursor = pop_query_param(params, "cursor", Cursor.from_string, None)
 
@@ -236,12 +173,12 @@ async def all_albums(query: str = ""):
         sub_query=sub_query,
         n_items=n_items,
     )
-    albums = list(g.lib.albums(paginated_query, paginated_query))
+    albums = list(lib.albums(paginated_query, paginated_query))
 
     # Update cursor
     next_url: str | None = None
 
-    total = paginated_query.total(g.lib)
+    total = paginated_query.total(lib)
     if len(albums) == n_items and len(albums) > 0:
         last_album = albums[-1]
 
@@ -249,7 +186,7 @@ async def all_albums(query: str = ""):
             getattr(last_album, cursor.order_by_column, None)
         )
         cursor.last_id = str(last_album.id)
-        next_url = f"{request.path}?cursor={cursor.to_string()}&n_items={n_items}"
+        next_url = f"{request.url.path}?cursor={cursor.to_string()}&n_items={n_items}"
 
     return JSONResponse(
         {
@@ -262,50 +199,76 @@ async def all_albums(query: str = ""):
 
 # Artists are handled slightly differently, as they are not a beets model but can be
 # derived from the items.
-@resource_router.api_route("/artist/{artist_name:path}/albums", methods=["GET"])
-async def albums_by_artist(artist_name: str):
+@resource_router.get("/artist/{artist_name:path}/albums")
+async def albums_by_artist(
+    request: Request,
+    artist_name: str,
+    lib: LibraryDep,
+):
     """Get all items for a specific artist."""
     log.debug(f"Album query for artist '{artist_name}'")
 
-    with g.lib.transaction() as tx:
+    with lib.transaction() as tx:
         rows = tx.query(
             "SELECT id FROM albums WHERE instr(albumartist, ?) > 0",
             (artist_name,),
         )
 
-    expanded = expanded_response()
-    minimal = minimal_response()
+    expanded = request.query_params.get("expand") is not None
+    minimal = request.query_params.get("minimal") is not None
 
     return JSONResponse(
-        [
-            _rep(g.lib.get_album(row[0]), expand=expanded, minimal=minimal)
-            for row in rows
-        ]
+        [_rep(lib.get_album(row[0]), expand=expanded, minimal=minimal) for row in rows]
     )
 
 
 # ----------------------------------- Items ---------------------------------- #
 
 
-@resource_router.api_route("/item/{id:int}", methods=["GET", "DELETE", "PATCH"])
-@resource(Item, patchable=True)
-async def item(id: int):
-    item = g.lib.get_item(id)
-    if not item:
-        raise NotFoundError(f"Item with beets_id:'{id}' not found in beets db.")
+@resource_router.get("/item/{id:int}")
+async def item_get(
+    id: int,
+    request: Request,
+    lib: LibraryDep,
+) -> Response:
+    return _resource_response(request, _get_item(id, lib))
 
-    return item
+
+@resource_router.delete("/item/{id:int}")
+async def item_delete(
+    id: int,
+    request: Request,
+    lib: LibraryDep,
+) -> Response:
+    delete_files = request.query_params.get("delete") is not None
+    delete_entities([_get_item(id, lib)], delete_files)
+    return JSONResponse({"deleted": True})
 
 
-@resource_router.api_route("/items", methods=["GET"])
-@resource_router.api_route("/items/{query:path}", methods=["GET"])
-async def all_items(query: str = ""):
+@resource_router.patch("/item/{id:int}")
+async def item_patch(
+    id: int,
+    request: Request,
+    payload: dict[str, Any],
+    lib: LibraryDep,
+) -> Response:
+    updated = update_entities([_get_item(id, lib)], payload)[0]
+    return _resource_response(request, updated)
+
+
+@resource_router.get("/items")
+@resource_router.get("/items/{query:path}")
+async def all_items(
+    request: Request,
+    lib: LibraryDep,
+    query: str = "",
+):
     """Get all items in the library.
 
     If a query is provided, it will be used to filter the items.
     """
     log.debug(f"Item query: {query}")
-    params = dict(request.args)
+    params = dict(request.query_params)
     cursor = pop_query_param(params, "cursor", Cursor.from_string, None)
     if cursor is None:
         order_by_column = pop_query_param(params, "order_by", str, "added")
@@ -335,12 +298,12 @@ async def all_items(query: str = ""):
         n_items=n_items,
         table="items",
     )
-    items = list(g.lib.items(paginated_query, paginated_query))
+    items = list(lib.items(paginated_query, paginated_query))
 
     # Update cursor
     next_url: str | None = None
 
-    total = paginated_query.total(g.lib)
+    total = paginated_query.total(lib)
     if len(items) == n_items and len(items) > 0:
         last_item = items[-1]
 
@@ -348,7 +311,7 @@ async def all_items(query: str = ""):
             getattr(last_item, cursor.order_by_column, None)
         )
         cursor.last_id = str(last_item.id)
-        next_url = f"{request.path}?cursor={cursor.to_string()}&n_items={n_items}"
+        next_url = f"{request.url.path}?cursor={cursor.to_string()}&n_items={n_items}"
 
     return JSONResponse(
         {
@@ -361,22 +324,26 @@ async def all_items(query: str = ""):
 
 # Items by artist are handled slightly differently, as they are not a beets
 # model but can be derived from the items.
-@resource_router.api_route("/artist/{artist_name:path}/items", methods=["GET"])
-async def items_by_artist(artist_name: str):
+@resource_router.get("/artist/{artist_name:path}/items")
+async def items_by_artist(
+    request: Request,
+    artist_name: str,
+    lib: LibraryDep,
+):
     """Get all items for a specific artist."""
     log.debug(f"Item query for artist '{artist_name}'")
 
-    with g.lib.transaction() as tx:
+    with lib.transaction() as tx:
         rows = tx.query(
             "SELECT id FROM items WHERE instr(artist, ?) > 0",
             (artist_name,),
         )
 
-    expanded = expanded_response()
-    minimal = minimal_response()
+    expanded = request.query_params.get("expand") is not None
+    minimal = request.query_params.get("minimal") is not None
 
     return JSONResponse(
-        [_rep(g.lib.get_item(row[0]), expand=expanded, minimal=minimal) for row in rows]
+        [_rep(lib.get_item(row[0]), expand=expanded, minimal=minimal) for row in rows]
     )
 
 
@@ -540,7 +507,7 @@ class PaginatedQuery(Query, Sort):
             cs = "1=1"  # No sub-query, match all
             vs = ()
 
-        with g.lib.transaction() as tx:
+        with lib.transaction() as tx:
             count = tx.query(f"SELECT COUNT(*) FROM {self.table} WHERE {cs}", vs)[0][0]
         return count
 

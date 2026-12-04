@@ -4,10 +4,10 @@ import asyncio
 import os
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from cachetools import Cache
-from fastapi import APIRouter
+from fastapi import APIRouter, Body
 from sqlalchemy import func, select
 from starlette.responses import PlainTextResponse
 
@@ -22,7 +22,6 @@ from beets_flask.disk import (
 )
 from beets_flask.importer.progress import Progress
 from beets_flask.logger import log
-from beets_flask.server.context import request
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
 from beets_flask.server.responses import JSONResponse
 from beets_flask.server.utility import (
@@ -42,7 +41,7 @@ if TYPE_CHECKING:
 inbox_router = APIRouter(prefix="/inbox")
 
 
-@inbox_router.api_route("/tree", methods=["GET"])
+@inbox_router.get("/tree")
 async def get_tree():
     """Get all paths inside the inbox folder(s)."""
 
@@ -56,18 +55,17 @@ async def get_tree():
     return JSONResponse(folders)
 
 
-@inbox_router.api_route("/folder", methods=["POST"])
-async def get_folder():
+@inbox_router.post("/folder")
+async def get_folder(params: dict[str, Any] = Body(...)):
     """Get the folder structure for a given inbox folder.
 
     Parameters
     ----------
-    folder_path : str
-        The path to the folder to get the structure for.
+    params : dict[str, Any]
+        Request body with ``folder_paths`` and ``folder_hashes`` for the folders
+        to describe.
 
     """
-    params = await request.get_json()
-
     folder_hashes, folder_paths = pop_folder_params(params, allow_mismatch=True)
 
     if len(folder_paths) != 1 and len(folder_hashes) != 1:
@@ -139,26 +137,24 @@ async def get_folder():
     return JSONResponse(folder)
 
 
-@inbox_router.api_route("/tree/refresh", methods=["POST"])
+@inbox_router.post("/tree/refresh")
 async def refresh_cache():
     """Clear the cache for the path_to_dict function."""
     await trigger_clear_cache()
     return PlainTextResponse("Ok")
 
 
-@inbox_router.api_route("/delete", methods=["DELETE"])
-async def delete():
+@inbox_router.delete("/delete")
+async def delete(params: dict[str, Any] = Body(...)):
     """Remove all folders provided in the request body via folder_paths.
 
     Parameters
     ----------
-    folder_paths : list[str]
-        The paths to the folders to remove.
-    folder_hashes : list[str]
-        The hashes of the folders to remove.
+    params : dict[str, Any]
+        Request body with ``folder_paths`` and ``folder_hashes`` of the folders
+        to remove.
 
     """
-    params = await request.get_json()
     folder_hashes, folder_paths = pop_folder_params(params, allow_empty=False)
     log.debug(f"Deleting folders: {folder_paths=}, {folder_hashes=}")
 
@@ -234,7 +230,7 @@ class InboxStats(TypedDict):
     last_created: datetime | None
 
 
-@inbox_router.api_route("/stats", methods=["GET"])
+@inbox_router.get("/stats")
 async def stats_for_all():
     """Get the stats for all inbox folders.
 

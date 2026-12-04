@@ -11,7 +11,7 @@ from beets_flask.dir_size import dir_size
 from beets_flask.importer.types import BEETS_DB_MULTI_VALUE_DELIMITER
 from beets_flask.server.responses import JSONResponse
 
-from . import g
+from ..deps import LibraryDep
 
 stats_router = APIRouter()
 
@@ -32,13 +32,12 @@ class LibraryStats(TypedDict):
     runtime: int  # seconds
 
 
-@stats_router.api_route("/stats", methods=["GET"])
-async def stats():
+@stats_router.get("/stats")
+async def stats(lib: LibraryDep):
     """Get library statistics."""
-
     config_dir = get_config().data.directory
 
-    with g.lib.transaction() as tx:
+    with lib.transaction() as tx:
         album_stats = tx.query(
             "SELECT COUNT(*), COUNT(DISTINCT label), "
             "COUNT(DISTINCT albumartist) FROM albums"
@@ -54,10 +53,10 @@ async def stats():
         """)
         genres = sorted(
             {
-                g.strip()
+                genre.strip()
                 for row in genre_rows
-                for g in row["genres"].split(BEETS_DB_MULTI_VALUE_DELIMITER)
-                if g.strip()
+                for genre in row["genres"].split(BEETS_DB_MULTI_VALUE_DELIMITER)
+                if genre.strip()
             }
         )
 

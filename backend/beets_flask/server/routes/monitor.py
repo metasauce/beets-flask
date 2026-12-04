@@ -7,7 +7,7 @@ from beets_flask.redis import queues, redis_conn
 monitor_router = APIRouter(prefix="/monitor")
 
 
-@monitor_router.api_route("/queues", methods=["GET"])
+@monitor_router.get("/queues")
 async def get_queue_status():
     """Get the status of the job queues.
 
@@ -35,7 +35,7 @@ async def get_queue_status():
     return {"queues": ret_dict}
 
 
-@monitor_router.api_route("/workers", methods=["GET"])
+@monitor_router.get("/workers")
 async def get_worker_status():
     """Get the status of the RQ workers.
 
@@ -59,7 +59,7 @@ async def get_worker_status():
     return {"workers": ret_dict}
 
 
-@monitor_router.api_route("/jobs", methods=["GET"])
+@monitor_router.get("/jobs")
 async def get_job_status():
     """Get the status of the jobs in the job queues.
 
@@ -88,7 +88,7 @@ async def get_job_status():
     return ret
 
 
-@monitor_router.api_route("/debugResetDb", methods=["GET"])
+@monitor_router.get("/debugResetDb")
 async def reset_database():
     """Reset the sql database.
 

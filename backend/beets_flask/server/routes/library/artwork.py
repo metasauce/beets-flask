@@ -4,13 +4,12 @@ from typing import cast
 from urllib.parse import urlencode, urlsplit
 
 from beets import util as beets_util
-from fastapi import APIRouter
+from fastapi import APIRouter, Query, Request
 from mediafile import Image, MediaFile  # comes with the beets install
 from PIL import Image as PILImage
 from starlette.responses import RedirectResponse, Response
 
 from beets_flask.logger import log
-from beets_flask.server.context import request
 from beets_flask.server.exceptions import (
     IntegrityError,
     InvalidUsageError,
@@ -18,7 +17,7 @@ from beets_flask.server.exceptions import (
 )
 from beets_flask.server.responses import JSONResponse
 
-from . import g
+from ..deps import LibraryDep
 
 __all__ = ["artwork_router"]
 
@@ -47,10 +46,8 @@ def parse_size(size_key: str) -> tuple[int, int] | None:
     return preset
 
 
-def parse_art_params() -> tuple[int, tuple[int, int] | None]:
-    """Parse common artwork parameters from request."""
-    idx = int(request.args.get("index", 0))
-    size_key = request.args.get("size", "small")
+def parse_art_params(index: int, size_key: str) -> tuple[int, tuple[int, int] | None]:
+    """Resolve the requested artwork index and thumbnail size."""
     try:
         size = parse_size(size_key)
     except KeyError:
@@ -58,7 +55,7 @@ def parse_art_params() -> tuple[int, tuple[int, int] | None]:
             "Invalid size key "
             f"'{size_key}' provided. Supported keys: {', '.join(SIZE_PRESETS.keys())}"
         )
-    return idx, size
+    return index, size
 
 
 def get_image_data_from_file(filepath: str, index: int = 0) -> BytesIO:
@@ -94,36 +91,47 @@ def send_image(img_data: BytesIO, size: tuple[int, int] | None = None) -> Respon
 # -------------------------------- Item Routes ------------------------------- #
 
 
-@artwork_router.api_route("/item/{item_id:int}/nArtworks", methods=["GET"])
-async def item_art_idx(item_id: int):
+@artwork_router.get("/item/{item_id:int}/nArtworks")
+async def item_art_idx(item_id: int, lib: LibraryDep):
     """Get the number of images for an item."""
     log.debug(f"Item art index query for id:'{item_id}'")
-    item = g.lib.get_item(item_id)
+    item = lib.get_item(item_id)
     if not item:
         raise NotFoundError(f"Item with beets_id:'{item_id}' not found in beets db.")
     count = get_image_count_from_file(beets_util.syspath(item.path))
     return JSONResponse({"count": count}, status_code=200)
 
 
-@artwork_router.api_route("/item/{item_id:int}/art", methods=["GET"])
-async def item_art(item_id: int):
+@artwork_router.get("/item/{item_id:int}/art")
+async def item_art(
+    item_id: int,
+    lib: LibraryDep,
+    index: int = Query(0),
+    size: str = Query("small"),
+):
     log.debug(f"Item art query for id:'{item_id}'")
-    idx, size = parse_art_params()
-    item = g.lib.get_item(item_id)
+    idx, dims = parse_art_params(index, size)
+    item = lib.get_item(item_id)
     if not item:
         raise NotFoundError(f"Item with beets_id:'{item_id}' not found in beets db.")
     image_data = get_image_data_from_file(beets_util.syspath(item.path), idx)
-    return send_image(image_data, size)
+    return send_image(image_data, dims)
 
 
 # ------------------------------- Album Routes ------------------------------- #
 
 
-@artwork_router.api_route("/album/{album_id:int}/art", methods=["GET"])
-async def album_art(album_id: int):
+@artwork_router.get("/album/{album_id:int}/art")
+async def album_art(
+    request: Request,
+    album_id: int,
+    lib: LibraryDep,
+    index: int = Query(0),
+    size: str = Query("small"),
+):
     log.debug(f"Album art query for id:'{album_id}'")
-    idx, size = parse_art_params()
-    album = g.lib.get_album(album_id)
+    idx, dims = parse_art_params(index, size)
+    album = lib.get_album(album_id)
     if not album:
         raise NotFoundError(f"Album with beets_id:'{album_id}' not found in beets db.")
 
@@ -135,21 +143,21 @@ async def album_art(album_id: int):
                 "Album art file "
                 f"'{art_path}' does not exist for album beets_id:'{album_id}'."
             )
-        return send_image(BytesIO(open(art_path, "rb").read()), size)
+        return send_image(BytesIO(open(art_path, "rb").read()), dims)
 
     items = album.items()
     if not items:
         raise IntegrityError(f"Album has no items: '{album_id}'.")
 
     url = urlsplit(str(request.url_for("item_art", item_id=str(items[0].id)))).path
-    url += "?" + urlencode({"index": idx, "size": request.args.get("size", "small")})
+    url += "?" + urlencode({"index": idx, "size": size})
     return RedirectResponse(url, status_code=302)
 
 
 # -------------------------------- File Routes ------------------------------- #
 
 
-@artwork_router.api_route("/files/{filepath}/nArtworks", methods=["GET"])
+@artwork_router.get("/files/{filepath}/nArtworks")
 async def file_art_idx(filepath: str):
     # Paths are hex-encoded in URLs so slashes and reserved characters survive.
     filepath = bytes.fromhex(filepath).decode("utf-8")
@@ -157,11 +165,15 @@ async def file_art_idx(filepath: str):
     return JSONResponse({"count": count}, status_code=200)
 
 
-@artwork_router.api_route("/file/{filepath}/art", methods=["GET"])
-async def file_art(filepath: str):
+@artwork_router.get("/file/{filepath}/art")
+async def file_art(
+    filepath: str,
+    index: int = Query(0),
+    size: str = Query("small"),
+):
     filepath = bytes.fromhex(filepath).decode("utf-8")
-    idx, size = parse_art_params()
-    return send_image(get_image_data_from_file(filepath, idx), size)
+    idx, dims = parse_art_params(index, size)
+    return send_image(get_image_data_from_file(filepath, idx), dims)
 
 
 # ---------------------------------- Utils ----------------------------------- #
