@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 from beets.library import Library
@@ -21,19 +21,23 @@ def get_library() -> Library:
     return _open_library(get_config().beets_config)
 
 
-def scoped_session() -> Generator[None]:
+async def scoped_session() -> AsyncIterator[None]:
     """Discard the thread-local SQLAlchemy session once the request is done.
 
-    ``scoped_session`` keeps its session per thread, and every request runs on the
-    same event loop thread, so the session has to be dropped at the request
-    boundary or it would leak into the next request.
+    This has to be an ``async def`` dependency: a sync generator would run in an
+    AnyIO worker thread and clear that thread's registry, while the handlers
+    opened their session on the event loop thread.
     """
     try:
         yield
     finally:
-        from beets_flask.database.setup import session_factory
+        from beets_flask.database import setup as database_setup
 
-        session_factory.remove()
+        # Cleared only if the engine was set up; a request that failed before
+        # that must keep its original exception.
+        factory = getattr(database_setup, "session_factory", None)
+        if factory is not None:
+            factory.remove()
 
 
 # Beets library of this instance, opened once per request.

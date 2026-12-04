@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, scoped_session, sessionmaker
-from sqlalchemy.pool import QueuePool
+from sqlalchemy.pool import QueuePool, StaticPool
 
 from beets_flask.config import get_server_config
 from beets_flask.logger import log
@@ -16,7 +16,7 @@ session_factory: scoped_session[Session]
 
 
 def setup_database() -> None:
-    """Initialize the engine and scoped session factory from server config.
+    """Initialize the engine and session factory from server config.
 
     Idempotent: the engine belongs to the process, so repeated calls keep the
     existing one. Applies the optional startup reset.
@@ -36,19 +36,27 @@ def dispose_database() -> None:
 
 
 def _setup_factory():
-    """Create the shared SQLAlchemy engine and request-scoped session factory."""
+    """Create the shared SQLAlchemy engine and session factory."""
     global engine
     global session_factory
 
-    engine = create_engine(
-        get_server_config()["DATABASE_URI"],
-        # The following arguments help save some RAM by reducing idle connections
-        poolclass=QueuePool,
-        pool_size=5,  # Max active connections (was unlimited)
-        max_overflow=10,  # Queue overflow
-        pool_recycle=3600,  # Recycle stale connections
-        pool_pre_ping=True,  # Validate before use
-    )
+    uri = get_server_config()["DATABASE_URI"]
+    if ":memory:" in uri or uri.rstrip("/") == "sqlite:":
+        # A shared in-memory database only exists while its single connection
+        # lives, and every session has to see the same schema.
+        engine = create_engine(
+            uri, poolclass=StaticPool, connect_args={"check_same_thread": False}
+        )
+    else:
+        engine = create_engine(
+            uri,
+            # The following arguments help save some RAM by reducing idle connections
+            poolclass=QueuePool,
+            pool_size=5,  # Max active connections (was unlimited)
+            max_overflow=10,  # Queue overflow
+            pool_recycle=3600,  # Recycle stale connections
+            pool_pre_ping=True,  # Validate before use
+        )
     session_factory = scoped_session(sessionmaker(bind=engine, expire_on_commit=False))
 
 

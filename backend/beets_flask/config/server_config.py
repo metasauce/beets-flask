@@ -62,9 +62,10 @@ class ServerConfig:
 
 class Testing(ServerConfig):
     TESTING = True
-    DATABASE_URI = "sqlite:///:memory:?cache=shared"
-    # temporary in-memory database
-    # DATABASE_URI = "sqlite://"
+    # In-memory database; setup uses a StaticPool so the schema survives the
+    # request. The path matters to the migration helper, which derives a backup
+    # file name from it.
+    DATABASE_URI = "sqlite:///:memory:"
 
 
 class DevelopmentLocal(ServerConfig):
