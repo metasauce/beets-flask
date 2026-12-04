@@ -12,7 +12,7 @@ config_router = APIRouter(prefix="/config")
 
 
 @config_router.get("/all")
-async def get_all():
+def get_all():
     """Get nested dict representing the full (but redacted) beets config."""
     config = get_config()
     return _serializable(config.beets_config.flatten(redact=True))
@@ -20,7 +20,7 @@ async def get_all():
 
 @config_router.get("/")
 @config_router.get("")
-async def get_basic():
+def get_basic():
     """Get the config settings needed for the gui."""
     config = get_config()
 
@@ -33,7 +33,7 @@ async def get_basic():
 
 
 @config_router.get("/yaml/beets")
-async def get_raw_beets():
+def get_raw_beets():
     """Get the raw config yaml file."""
     config = get_config()
     path = config.get_beets_config_path()
@@ -43,7 +43,7 @@ async def get_raw_beets():
 
 
 @config_router.get("/yaml")
-async def get_raw():
+def get_raw():
     """Get the raw config yaml file for beets-flask."""
     config = get_config()
     path = config.get_beets_flask_config_path()
@@ -53,7 +53,7 @@ async def get_raw():
 
 
 @config_router.post("/refresh")
-async def refresh():
+def refresh():
     """Refresh the config object.
 
     Mainly for debug purposes as it only refresh the config for

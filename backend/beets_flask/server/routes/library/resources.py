@@ -70,7 +70,7 @@ def _get_item(item_id: int, lib: Library) -> Item:
 
 
 @resource_router.get("/album/{id:int}")
-async def album_get(
+def album_get(
     id: int,
     request: Request,
     lib: LibraryDep,
@@ -79,7 +79,7 @@ async def album_get(
 
 
 @resource_router.delete("/album/{id:int}")
-async def album_delete(
+def album_delete(
     id: int,
     request: Request,
     lib: LibraryDep,
@@ -90,7 +90,7 @@ async def album_delete(
 
 
 @resource_router.patch("/album/{id:int}")
-async def album_patch(
+def album_patch(
     id: int,
     request: Request,
     payload: dict[str, Any],
@@ -101,7 +101,7 @@ async def album_patch(
 
 
 @resource_router.get("/album/bf_id/{bf_id}")
-async def album_by_bf_id(
+def album_by_bf_id(
     bf_id: str,
     request: Request,
     lib: LibraryDep,
@@ -126,7 +126,7 @@ async def album_by_bf_id(
 
 @resource_router.get("/albums")
 @resource_router.get("/albums/{query:path}")
-async def all_albums(
+def all_albums(
     request: Request,
     lib: LibraryDep,
     query: str = "",
@@ -192,7 +192,7 @@ async def all_albums(
 # Artists are handled slightly differently, as they are not a beets model but can be
 # derived from the items.
 @resource_router.get("/artist/{artist_name:path}/albums")
-async def albums_by_artist(
+def albums_by_artist(
     request: Request,
     artist_name: str,
     lib: LibraryDep,
@@ -218,7 +218,7 @@ async def albums_by_artist(
 
 
 @resource_router.get("/item/{id:int}")
-async def item_get(
+def item_get(
     id: int,
     request: Request,
     lib: LibraryDep,
@@ -227,7 +227,7 @@ async def item_get(
 
 
 @resource_router.delete("/item/{id:int}")
-async def item_delete(
+def item_delete(
     id: int,
     request: Request,
     lib: LibraryDep,
@@ -238,7 +238,7 @@ async def item_delete(
 
 
 @resource_router.patch("/item/{id:int}")
-async def item_patch(
+def item_patch(
     id: int,
     request: Request,
     payload: dict[str, Any],
@@ -250,7 +250,7 @@ async def item_patch(
 
 @resource_router.get("/items")
 @resource_router.get("/items/{query:path}")
-async def all_items(
+def all_items(
     request: Request,
     lib: LibraryDep,
     query: str = "",
@@ -315,7 +315,7 @@ async def all_items(
 # Items by artist are handled slightly differently, as they are not a beets
 # model but can be derived from the items.
 @resource_router.get("/artist/{artist_name:path}/items")
-async def items_by_artist(
+def items_by_artist(
     request: Request,
     artist_name: str,
     lib: LibraryDep,

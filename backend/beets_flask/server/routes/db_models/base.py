@@ -44,7 +44,7 @@ class ModelAPIRouter[T: Base]:
         self.router.get("/id/{id}")(self.get_by_id)
         self.router.delete("/id/{id}")(self.delete_by_id)
 
-    async def get_all(self, request: Request):
+    def get_all(self, request: Request):
         params = dict(request.query_params)
         # Cursor is encoded as a string in the format "datetime,id" where date
         # is the creation date as integer and id is the id of the item.
@@ -70,7 +70,7 @@ class ModelAPIRouter[T: Base]:
             next = None
         return {"items": items, "next": next}
 
-    async def get_by_id(self, id: str):
+    def get_by_id(self, id: str):
         with db_session_factory() as session:
             item = self.model.get_by(self.model.id == id, session=session)
             if not item:
@@ -78,7 +78,7 @@ class ModelAPIRouter[T: Base]:
 
             return item.to_dict()
 
-    async def delete_by_id(self, id: str):
+    def delete_by_id(self, id: str):
         with db_session_factory() as session:
             item = self.model.get_by(self.model.id == id, session=session)
             if not item:

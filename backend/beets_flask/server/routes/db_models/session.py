@@ -89,7 +89,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
         self.router.post("/enqueue")(self.enqueue)
         self.router.post("/add_candidates")(self.add_candidates)
 
-    async def get_full(
+    def get_full(
         self,
         folder_hash: str | None = None,
         folder_path: str | None = None,
@@ -132,7 +132,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
             live_state = mapper.from_db(item, Context())
             return live_state.serialize()
 
-    async def get_minimal(
+    def get_minimal(
         self,
         folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
         folder_paths: list[str] = Query(default=[], alias="folder_path"),
@@ -369,7 +369,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
             job_metas=[job.get_meta()],  # type: ignore
         )
 
-    async def get_status(
+    def get_status(
         self,
         folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
         folder_paths: list[str] = Query(default=[], alias="folder_path"),

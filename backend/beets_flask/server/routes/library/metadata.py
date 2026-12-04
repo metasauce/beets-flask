@@ -28,7 +28,7 @@ __all__ = ["metadata_router"]
 
 
 @metadata_router.get("/item/{item_id:int}/metadata")
-async def item_metadata(item_id: int, lib: LibraryDep):
+def item_metadata(item_id: int, lib: LibraryDep):
     # Item from beets library
     # FIXME: The following should be made into a common function
     # it is also used in artwork.py
@@ -47,7 +47,7 @@ async def item_metadata(item_id: int, lib: LibraryDep):
 
 
 @metadata_router.get("/file/{filepath}/metadata")
-async def file_metadata(filepath: str):
+def file_metadata(filepath: str):
     """Get metadata for a file given its path.
 
     It is hard to encode file paths with special characters in URLs so we use

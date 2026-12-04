@@ -91,7 +91,7 @@ def send_image(img_data: BytesIO, size: tuple[int, int] | None = None) -> Respon
 
 
 @artwork_router.get("/item/{item_id:int}/nArtworks")
-async def item_art_idx(item_id: int, lib: LibraryDep):
+def item_art_idx(item_id: int, lib: LibraryDep):
     """Get the number of images for an item."""
     log.debug(f"Item art index query for id:'{item_id}'")
     item = lib.get_item(item_id)
@@ -102,7 +102,7 @@ async def item_art_idx(item_id: int, lib: LibraryDep):
 
 
 @artwork_router.get("/item/{item_id:int}/art")
-async def item_art(
+def item_art(
     item_id: int,
     lib: LibraryDep,
     index: int = Query(0),
@@ -121,7 +121,7 @@ async def item_art(
 
 
 @artwork_router.get("/album/{album_id:int}/art")
-async def album_art(
+def album_art(
     request: Request,
     album_id: int,
     lib: LibraryDep,
@@ -157,7 +157,7 @@ async def album_art(
 
 
 @artwork_router.get("/files/{filepath}/nArtworks")
-async def file_art_idx(filepath: str):
+def file_art_idx(filepath: str):
     # Paths are hex-encoded in URLs so slashes and reserved characters survive.
     filepath = bytes.fromhex(filepath).decode("utf-8")
     count = get_image_count_from_file(filepath)
@@ -165,7 +165,7 @@ async def file_art_idx(filepath: str):
 
 
 @artwork_router.get("/file/{filepath}/art")
-async def file_art(
+def file_art(
     filepath: str,
     index: int = Query(0),
     size: str = Query("small"),

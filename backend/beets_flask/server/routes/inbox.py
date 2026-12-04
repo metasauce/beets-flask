@@ -41,7 +41,7 @@ inbox_router = APIRouter(prefix="/inbox")
 
 
 @inbox_router.get("/tree")
-async def get_tree():
+def get_tree():
     """Get all paths inside the inbox folder(s)."""
 
     inbox_folders = get_inbox_folders()
@@ -55,7 +55,7 @@ async def get_tree():
 
 
 @inbox_router.post("/folder")
-async def get_folder(params: dict[str, Any] = Body(...)):
+def get_folder(params: dict[str, Any] = Body(...)):
     """Get the folder structure for a given inbox folder.
 
     Parameters

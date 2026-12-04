@@ -133,7 +133,7 @@ def get_artists_polars(table: str, artist: str | None, lib: Library) -> pl.LazyF
 ## TODO: Pagination strategy
 @artists_router.get("/artists/{artist_name:path}")
 @artists_router.get("/artists")
-async def all_artists(
+def all_artists(
     lib: LibraryDep,
     artist_name: str | None = None,
 ):

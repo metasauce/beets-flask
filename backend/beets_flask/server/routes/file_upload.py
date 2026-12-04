@@ -17,7 +17,7 @@ file_upload_router = APIRouter(prefix="/file_upload")
 
 
 @file_upload_router.post("/validate")
-async def validate(
+def validate(
     x_filename: str | None = Header(default=None),
     x_file_target_dir: str | None = Header(default=None),
 ):

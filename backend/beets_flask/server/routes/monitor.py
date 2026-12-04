@@ -8,7 +8,7 @@ monitor_router = APIRouter(prefix="/monitor")
 
 
 @monitor_router.get("/queues")
-async def get_queue_status():
+def get_queue_status():
     """Get the status of the job queues.
 
     Returns
@@ -36,7 +36,7 @@ async def get_queue_status():
 
 
 @monitor_router.get("/workers")
-async def get_worker_status():
+def get_worker_status():
     """Get the status of the RQ workers.
 
     Returns
@@ -60,7 +60,7 @@ async def get_worker_status():
 
 
 @monitor_router.get("/jobs")
-async def get_job_status():
+def get_job_status():
     """Get the status of the jobs in the job queues.
 
     Returns
@@ -89,7 +89,7 @@ async def get_job_status():
 
 
 @monitor_router.get("/debugResetDb")
-async def reset_database():
+def reset_database():
     """Reset the sql database.
 
     Returns

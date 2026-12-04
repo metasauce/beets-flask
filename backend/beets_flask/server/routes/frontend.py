@@ -10,13 +10,13 @@ frontend_router = APIRouter()
 
 
 @frontend_router.get("/", name="frontend_root")
-async def frontend_root(request: Request):
+def frontend_root(request: Request):
     """Serve the SPA entry point for the root URL."""
     return _index(request)
 
 
 @frontend_router.get("/{path:path}", name="frontend_path")
-async def frontend_path(path: str, request: Request):
+def frontend_path(path: str, request: Request):
     """Serve a built file, or fall back to the SPA for client-side routes."""
     root = _dist_dir(request)
     target = (root / path).resolve()
