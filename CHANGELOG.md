@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Paging through the library items no longer slows down with the size of the library. Each page used to read every item of the library from the database (6 s per page for 125k items), now only the items of the page are read.
+- Album and track details no longer open every audio file. beets 2.14 added the computed field `has_cover_art`, which parses the whole file including embedded images; it is no longer part of the item response (the frontend did not use it). This was slow on network shares and failed with an error if a file was missing.
+
 ## [2.0.0] - 26-11-15
 
 ### ⚠️ Breaking Changes ⚠️
@@ -45,8 +52,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Folders without any import session no longer show a misleading "Unknown"/"Not started" badge.
 - Folders containing only non-music files (e.g. stray uploads like `foo.txt`) are no longer detected as albums and auto-tagged by the watchdog.
 - Session and inbox data is now cached in the frontend and only refetched when it actually changes, instead of on every view.
-- Paging through the library items no longer slows down with the size of the library. Each page used to read every item of the library from the database (6 s per page for 125k items), now only the items of the page are read.
-- Album and track details no longer open every audio file. beets 2.14 added the computed field `has_cover_art`, which parses the whole file including embedded images; it is no longer part of the item response (the frontend did not use it). This was slow on network shares and failed with an error if a file was missing.
 
 ### Other (dev)
 
