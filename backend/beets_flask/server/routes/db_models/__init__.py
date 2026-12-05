@@ -4,30 +4,23 @@ from typing import TYPE_CHECKING
 
 from beets_flask.database.models.states import CandidateStateInDb, TaskStateInDb
 
-from .base import ModelAPIBlueprint
-from .folder import FolderAPIBlueprint
-from .session import SessionAPIBlueprint
+from .base import ModelAPIRouter
+from .folder import FolderAPIRouter
+from .session import SessionAPIRouter
 
 if TYPE_CHECKING:
-    from quart import Blueprint, Quart
+    from fastapi import FastAPI
 
 
-def register_state_models(app: Blueprint | Quart):
-    # Session is a special case and implements some more logic
-    app.register_blueprint(SessionAPIBlueprint().blueprint)
-    app.register_blueprint(FolderAPIBlueprint().blueprint)
+def register_state_models(app: FastAPI) -> None:
+    """Register persisted importer-state endpoints under the API router.
 
-    # It is not really used in the frontend but for future
-    # reference we might want to use it
-    app.register_blueprint(
-        ModelAPIBlueprint(
-            TaskStateInDb,
-            url_prefix="/task",
-        ).blueprint
-    )
-    app.register_blueprint(
-        ModelAPIBlueprint(
-            CandidateStateInDb,
-            url_prefix="/candidate",
-        ).blueprint
+    Session and folder routers retain their domain-specific handlers. Task and
+    candidate use the generic CRUD router for the future API surface.
+    """
+    app.include_router(SessionAPIRouter().router)
+    app.include_router(FolderAPIRouter().router)
+    app.include_router(ModelAPIRouter(TaskStateInDb, url_prefix="/task").router)
+    app.include_router(
+        ModelAPIRouter(CandidateStateInDb, url_prefix="/candidate").router
     )

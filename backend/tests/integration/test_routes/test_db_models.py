@@ -14,7 +14,7 @@ from tests.mixins.database import IsolatedDBMixin
 from tests.unit.test_importer.test_states import get_album_match
 
 if TYPE_CHECKING:
-    from quart.typing import TestClientProtocol as Client
+    from httpx import AsyncClient
     from sqlalchemy.orm import Session
 
 
@@ -62,7 +62,7 @@ class TestSessionEndpoint(IsolatedDBMixin):
     """
 
     @pytest.mark.asyncio
-    async def test_get_all_empty(self, client: Client, db_session: Session):
+    async def test_get_all_empty(self, client: AsyncClient, db_session: Session):
         # If no database objects are present, the response should be an empty list.
         # And no pagination.
 
@@ -74,17 +74,17 @@ class TestSessionEndpoint(IsolatedDBMixin):
 
         response = await client.get("/api_v1/session")
         assert response.status_code == 200
-        data = await response.get_json()
+        data = response.json()
         assert isinstance(data, dict)
 
         assert data["items"] == []
         assert data["next"] is None
 
     @pytest.mark.asyncio
-    async def test_get_all(self, client: Client, session_in_db):
+    async def test_get_all(self, client: AsyncClient, session_in_db):
         response = await client.get("/api_v1/session")
         assert response.status_code == 200
-        data = await response.get_json()
+        data = response.json()
         assert isinstance(data, dict)
 
         assert len(data["items"]) == len(session_in_db)
@@ -94,7 +94,7 @@ class TestSessionEndpoint(IsolatedDBMixin):
     async def test_get_all_pageination(self, client, session_in_db):
         response = await client.get("/api_v1/session?n_items=1")
         assert response.status_code == 200
-        data = await response.get_json()
+        data = response.json()
         assert isinstance(data, dict)
 
         assert len(data["items"]) == 1
@@ -106,7 +106,7 @@ class TestSessionEndpoint(IsolatedDBMixin):
         while next:
             response = await client.get(next)
             assert response.status_code == 200
-            data = await response.get_json()
+            data = response.json()
             assert isinstance(data, dict)
             next = data["next"]
             items.extend(data["items"])
@@ -114,21 +114,21 @@ class TestSessionEndpoint(IsolatedDBMixin):
         assert len(items) == len(session_in_db)
 
     @pytest.mark.asyncio
-    async def test_invalid_id(self, client: Client):
+    async def test_invalid_id(self, client: AsyncClient):
         response = await client.get("/api_v1/session/id/invalid_id")
         assert response.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_invalid_param(self, client: Client):
+    async def test_invalid_param(self, client: AsyncClient):
         response = await client.get("/api_v1/session?cursor=invalid")
         assert response.status_code == 400
 
     @pytest.mark.asyncio
-    async def test_get_by_id(self, client: Client, session_in_db):
+    async def test_get_by_id(self, client: AsyncClient, session_in_db):
         for s in session_in_db:
             response = await client.get(f"/api_v1/session/id/{s.id}")
             assert response.status_code == 200
-            data = await response.get_json()
+            data = response.json()
             assert isinstance(data, dict)
             assert data["id"] == s.id
 

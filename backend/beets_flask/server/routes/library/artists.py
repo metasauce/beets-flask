@@ -6,14 +6,16 @@ Split artists by separators, and do some basic aggregation.
 import re
 
 import polars as pl
-from quart import Blueprint, Response
+from beets.library import Library
+from fastapi import APIRouter
+from starlette.responses import Response
 
 from beets_flask.config import get_config
 from beets_flask.server.exceptions import NotFoundError
 
-from . import g
+from ..deps import LibraryDep
 
-artists_bp = Blueprint("artists", __name__)
+artists_router = APIRouter()
 
 
 # TODOs:
@@ -29,7 +31,7 @@ def split_pattern(separators: list[str]) -> str:
     return "|".join(map(re.escape, separators))
 
 
-def get_artists_polars(table: str, artist: str | None = None) -> pl.LazyFrame:
+def get_artists_polars(table: str, artist: str | None, lib: Library) -> pl.LazyFrame:
     """Get all artists from the database using polars.
 
     Returns
@@ -76,7 +78,7 @@ def get_artists_polars(table: str, artist: str | None = None) -> pl.LazyFrame:
             else:
                 query += " AND instr(artist, ?) > 0"
 
-    with g.lib.transaction() as tx:
+    with lib.transaction() as tx:
         rows = tx.query(query, artists) if artists else tx.query(query)
 
     if not rows:
@@ -128,19 +130,24 @@ def get_artists_polars(table: str, artist: str | None = None) -> pl.LazyFrame:
     return df
 
 
-# TODO: Pagination strategy
-@artists_bp.route("/artists/<path:artist_name>", methods=["GET"])
-@artists_bp.route("/artists", methods=["GET"], defaults={"artist_name": None})
-async def all_artists(artist_name: str | None = None):
+## TODO: Pagination strategy
+@artists_router.get("/artists/{artist_name:path}")
+@artists_router.get("/artists")
+def all_artists(
+    lib: LibraryDep,
+    artist_name: str | None = None,
+):
     """Get all artists from the database.
 
     This endpoint retrieves all artists from the database, splits them by
     specified separators and aggregates the data to count the number of items.
     """
-    # Get lazy frames
+    # A trailing slash matches the path route with an empty segment.
+    artist_name = artist_name or None
 
-    artists_albums_lazy = get_artists_polars("albums", artist_name)
-    artists_items_lazy = get_artists_polars("items", artist_name)
+    # Get lazy frames
+    artists_albums_lazy = get_artists_polars("albums", artist_name, lib)
+    artists_items_lazy = get_artists_polars("items", artist_name, lib)
 
     # Rename columns in lazy frames
     artists_albums_lazy = artists_albums_lazy.rename(
@@ -181,7 +188,7 @@ async def all_artists(artist_name: str | None = None):
         if artists.is_empty():
             raise NotFoundError(f"Artist '{artist_name}' not found.")
         else:
-            return artists.row(0, named=True), 200
+            return artists.row(0, named=True)
     # TODO: We serialize as records here it might be better to have a
     # different structure as we send quite a bit of data
-    return Response(artists.write_json(), mimetype="application/json")
+    return Response(artists.write_json(), media_type="application/json")

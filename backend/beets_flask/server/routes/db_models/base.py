@@ -1,30 +1,31 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, TypeVar
 
-from quart import Blueprint, request
+from fastapi import APIRouter, Request, status
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from beets_flask.database import db_session_factory
 from beets_flask.database.models.base import Base
-from beets_flask.server.routes.exception import InvalidUsageError
+from beets_flask.server.exceptions import InvalidUsageError
+from beets_flask.server.routes.deps import SessionDep
 from beets_flask.server.utility import pop_query_param
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-__all__ = ["ModelAPIBlueprint"]
+__all__ = ["ModelAPIRouter"]
 
 T = TypeVar("T", bound=Base)
 
 
-class ModelAPIBlueprint[T: Base]:
-    """Generic API blueprint for a model.
+class ModelAPIRouter[T: Base]:
+    """Generic API router for a model.
 
-    Any database model can be used with this blueprint. Allows
+    Any database model can be used with this router. Allows
     for easy CRUD operations on the model.
     """
 
-    blueprint: Blueprint
+    router: APIRouter
     model: type[T]
 
     def __init__(self, model: type[T], url_prefix: str | None = None):
@@ -33,22 +34,19 @@ class ModelAPIBlueprint[T: Base]:
             url_prefix = model.__name__.lower()
 
         self.model = model
-        self.blueprint = Blueprint(
-            url_prefix,
-            __name__,
-            url_prefix=url_prefix,
-        )
+        self.router = APIRouter(prefix=url_prefix)
 
         self._register_routes()
 
     def _register_routes(self) -> None:
-        """Register the routes for the blueprint."""
-        self.blueprint.route("/", methods=["GET"])(self.get_all)
-        self.blueprint.route("/id/<id>", methods=["GET"])(self.get_by_id)
-        self.blueprint.route("/id/<id>", methods=["DELETE"])(self.delete_by_id)
+        """Register the routes for this router."""
+        self.router.get("/")(self.get_all)
+        self.router.get("")(self.get_all)
+        self.router.get("/id/{id}")(self.get_by_id)
+        self.router.delete("/id/{id}")(self.delete_by_id)
 
-    async def get_all(self):
-        params = dict(request.args)
+    def get_all(self, request: Request, session: SessionDep):
+        params = dict(request.query_params)
         # Cursor is encoded as a string in the format "datetime,id" where date
         # is the creation date as integer and id is the id of the item.
         cursor = pop_query_param(
@@ -63,33 +61,33 @@ class ModelAPIBlueprint[T: Base]:
             50,
         )
 
-        items, next_cursor = _get_n_with_cursor(self.model, cursor, n_items)
+        items, next_cursor = _get_n_with_cursor(self.model, session, cursor, n_items)
 
         cursor_str = _cursor_to_string(next_cursor)
 
         if cursor_str is not None:
-            next = f"{request.path}?cursor={cursor_str}&n_items={n_items}"
+            next = f"{request.url.path}?cursor={cursor_str}&n_items={n_items}"
         else:
             next = None
         return {"items": items, "next": next}
 
-    async def get_by_id(self, id: str):
-        with db_session_factory() as session:
-            item = self.model.get_by(self.model.id == id, session=session)
-            if not item:
-                raise InvalidUsageError(f"Item with id {id} not found", status_code=404)
+    def get_by_id(self, id: str, session: SessionDep):
+        item = self.model.get_by(self.model.id == id, session=session)
+        if not item:
+            raise InvalidUsageError(
+                f"Item with id {id} not found",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
 
-            return item.to_dict()
+        return item.to_dict()
 
-    async def delete_by_id(self, id: str):
-        with db_session_factory() as session:
-            item = self.model.get_by(self.model.id == id, session=session)
-            if not item:
-                return {"message": f"Item with id {id} not found"}, 200
-            session.delete(item)
-            session.commit()
+    def delete_by_id(self, id: str, session: SessionDep):
+        item = self.model.get_by(self.model.id == id, session=session)
+        if not item:
+            return {"message": f"Item with id {id} not found"}
+        session.delete(item)
 
-        return {"message": f"Item with id {id} deleted successfully"}, 200
+        return {"message": f"Item with id {id} deleted successfully"}
 
 
 # ------------------------------- Local Utility ------------------------------ #
@@ -112,26 +110,24 @@ def _cursor_from_string(cursor: str | None) -> tuple[datetime, str] | None:
 
 
 def _get_n_with_cursor[T: Base](
-    model: type[T], cursor: tuple[datetime, str] | None = None, n_items: int = 50
+    model: type[T],
+    session: Session,
+    cursor: tuple[datetime, str] | None = None,
+    n_items: int = 50,
 ):
     """Seek pagination for all items in the database.
 
     Returns a list of items and a cursor for the next page.
     """
-
-    with db_session_factory() as db_session:
-        query = select(model)
-        if cursor:
-            query = query.where(
-                # cursor is a combination of date and model id, this is faster than
-                # just using an offset
-                (model.created_at <= cursor[0]).__and__(model.id < cursor[1])
-            )
-        query = query.order_by(model.created_at.desc(), model.id.desc()).limit(n_items)
-        items: Sequence[T] = db_session.execute(query).scalars().all()
-
-        # Convert items to a list of dictionaries
-        items_list = [item.to_dict() for item in items]
+    query = select(model)
+    if cursor:
+        query = query.where(
+            # cursor is a combination of date and model id, this is faster than
+            # just using an offset
+            (model.created_at <= cursor[0]).__and__(model.id < cursor[1])
+        )
+    query = query.order_by(model.created_at.desc(), model.id.desc()).limit(n_items)
+    items: Sequence[T] = session.execute(query).scalars().all()
 
     # Determine the next cursor
     if len(items) == n_items:
@@ -140,4 +136,4 @@ def _get_n_with_cursor[T: Base](
     else:
         next_cursor = None
 
-    return items_list, next_cursor
+    return [item.to_dict() for item in items], next_cursor

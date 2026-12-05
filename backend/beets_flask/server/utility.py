@@ -26,23 +26,7 @@ def pop_query_param(
     default: D | None = None,
     error_message: str | None = None,
 ) -> D | R:
-    """Safely retrieves and converts a query parameter from the request args.
-
-    Parameters
-    ----------
-    params : dict
-        The request args.
-    key : str
-        The key of the parameter to retrieve.
-    default : any, optional
-        The default value if the parameter is not found, defaults to None.
-    convert_func : callable, optional
-        A function to convert the parameter value, defaults to None. Common
-        example, just use the type: `str`, `int` etc.
-    error_message : str, optional
-        The error message to raise if the conversion fails, defaults to None.
-
-    """
+    """Pop ``key`` from ``params`` and convert it, or return ``default``."""
     if params is None:
         return default
 
@@ -62,19 +46,7 @@ def pop_query_param(
 
 
 def pop_extra_meta(params: dict, n_jobs=1) -> list[ExtraJobMeta]:
-    """Extract fields that qualify as extra metadata from your request.
-
-    Used for adding metadata to jobs that are not strictly required for the
-    job to run. But are useful for tracking the job in the frontend.
-
-    Parameters
-    ----------
-    params : dict
-        The request args.
-    n_jobs : int
-        The number of jobs to return metadata for.
-
-    """
+    """Pop the optional job metadata, one entry per job."""
 
     job_refs: list[str] | None = pop_query_param(
         params=params, key="job_frontend_refs", convert_func=list, default=None
@@ -95,24 +67,7 @@ def pop_folder_params(
     allow_mismatch: bool = False,
     allow_empty: bool = True,
 ) -> tuple[list[str], list[Path]]:
-    """Get folder hashes and paths from the request parameters.
-
-    Parameters
-    ----------
-    params : dict
-        The request args.
-    allow_mismatch : bool, optional
-        Allow the folder hashes and paths to have different lengths, by default False
-    allow_empty : bool, optional
-        Allow empty folder hashes and paths, by default False
-
-    Returns
-    -------
-        folder_hashes : list
-        folder_paths : list
-        params : Any
-
-    """
+    """Pop the folder hashes and paths, optionally enforcing equal length."""
     folder_hashes: list[str] = pop_query_param(
         params, "folder_hashes", list, default=[]
     )
@@ -129,20 +84,3 @@ def pop_folder_params(
         raise InvalidUsageError("folder_hashes and folder_paths cannot be empty")
 
     return folder_hashes, folder_paths
-
-
-def pop_paths_param(params: dict, key: str, default: D | None = None) -> list[Path] | D:
-    """Safely retrieves a path parameter from the request args."""
-
-    def ensure_list_of_path(obj) -> list[Path]:
-        if not isinstance(obj, list):
-            return [Path(obj)]
-        return [Path(o) for o in obj]
-
-    return pop_query_param(
-        params=params,
-        key=key,
-        convert_func=ensure_list_of_path,
-        default=default,
-        error_message=f"Invalid parameter '{key}'",
-    )

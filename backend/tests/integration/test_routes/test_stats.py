@@ -21,7 +21,7 @@ class TestStatsRoutes(IsolatedDBMixin):
         monkeypatch.setattr(library_stats, "dir_size", size)
 
         response = await client.get("/api_v1/library/stats")
-        data = await response.get_json()
+        data = response.json()
 
         assert response.status_code == 200
         assert data["size"] == 1234
@@ -35,7 +35,7 @@ class TestStatsRoutes(IsolatedDBMixin):
         monkeypatch.setattr(library_stats, "dir_size", slow_size)
 
         response = await client.get("/api_v1/library/stats")
-        data = await response.get_json()
+        data = response.json()
 
         assert response.status_code == 200
         assert data["size"] is None
@@ -47,7 +47,7 @@ class TestStatsRoutes(IsolatedDBMixin):
         monkeypatch.setattr(inbox_routes, "dir_size", size)
 
         response = await client.get("/api_v1/inbox/stats")
-        data = await response.get_json()
+        data = response.json()
 
         assert response.status_code == 200
         assert len(data) > 0
@@ -64,7 +64,7 @@ class TestStatsRoutes(IsolatedDBMixin):
         monkeypatch.setattr(inbox_routes, "dir_size", slow_size)
 
         response = await client.get("/api_v1/inbox/stats")
-        data = await response.get_json()
+        data = response.json()
 
         assert response.status_code == 200
         for stats in data:
@@ -83,9 +83,9 @@ class TestStatsRoutes(IsolatedDBMixin):
         monkeypatch.setattr(dir_size_module, "_du_bytes", slow_du)
 
         response = await client.get("/api_v1/library/stats")
-        assert (await response.get_json())["size"] is None
+        assert (response.json())["size"] is None
 
         await asyncio.sleep(0.3)
         response = await client.get("/api_v1/library/stats")
-        assert (await response.get_json())["size"] == 4242
+        assert (response.json())["size"] == 4242
         assert walks == 1

@@ -1,14 +1,14 @@
-from quart import Blueprint
+from fastapi import APIRouter
 from rq.job import Job
 from rq.worker import Worker
 
 from beets_flask.redis import queues, redis_conn
 
-monitor_bp = Blueprint("monitor", __name__, url_prefix="/monitor")
+monitor_router = APIRouter(prefix="/monitor")
 
 
-@monitor_bp.route("/queues", methods=["GET"])
-async def get_queue_status():
+@monitor_router.get("/queues")
+def get_queue_status():
     """Get the status of the job queues.
 
     Returns
@@ -35,8 +35,8 @@ async def get_queue_status():
     return {"queues": ret_dict}
 
 
-@monitor_bp.route("/workers", methods=["GET"])
-async def get_worker_status():
+@monitor_router.get("/workers")
+def get_worker_status():
     """Get the status of the RQ workers.
 
     Returns
@@ -59,8 +59,8 @@ async def get_worker_status():
     return {"workers": ret_dict}
 
 
-@monitor_bp.route("/jobs", methods=["GET"])
-async def get_job_status():
+@monitor_router.get("/jobs")
+def get_job_status():
     """Get the status of the jobs in the job queues.
 
     Returns
@@ -88,8 +88,8 @@ async def get_job_status():
     return ret
 
 
-@monitor_bp.route("/debugResetDb", methods=["GET"])
-async def reset_database():
+@monitor_router.get("/debugResetDb")
+def reset_database():
     """Reset the sql database.
 
     Returns

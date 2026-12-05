@@ -4,11 +4,13 @@ import asyncio
 import os
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from cachetools import Cache
-from quart import Blueprint, jsonify, request
+from fastapi import APIRouter, Body, status
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+from starlette.responses import PlainTextResponse
 
 from beets_flask.database import db_session_factory
 from beets_flask.database.models.states import FolderInDb, SessionStateInDb
@@ -22,6 +24,7 @@ from beets_flask.disk import (
 from beets_flask.importer.progress import Progress
 from beets_flask.logger import log
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
+from beets_flask.server.routes.deps import SessionDep
 from beets_flask.server.utility import (
     pop_folder_params,
 )
@@ -36,11 +39,11 @@ from beets_flask.watchdog.inbox import (
 if TYPE_CHECKING:
     from datetime import datetime
 
-inbox_bp = Blueprint("inbox", __name__, url_prefix="/inbox")
+inbox_router = APIRouter(prefix="/inbox")
 
 
-@inbox_bp.route("/tree", methods=["GET"])
-async def get_tree():
+@inbox_router.get("/tree")
+def get_tree():
     """Get all paths inside the inbox folder(s)."""
 
     inbox_folders = get_inbox_folders()
@@ -50,21 +53,22 @@ async def get_tree():
     for folder in inbox_folders:
         folders.append(path_to_folder(folder, subdirs=False))
 
-    return jsonify(folders)
+    return folders
 
 
-@inbox_bp.route("/folder", methods=["POST"])
-async def get_folder():
+@inbox_router.post("/folder")
+def get_folder(session: SessionDep, params: dict[str, Any] = Body(...)):
     """Get the folder structure for a given inbox folder.
 
     Parameters
     ----------
-    folder_path : str
-        The path to the folder to get the structure for.
+    session : Session
+        Database session of this request.
+    params : dict[str, Any]
+        Request body with ``folder_paths`` and ``folder_hashes`` for the folders
+        to describe.
 
     """
-    params = await request.get_json()
-
     folder_hashes, folder_paths = pop_folder_params(params, allow_mismatch=True)
 
     if len(folder_paths) != 1 and len(folder_hashes) != 1:
@@ -96,7 +100,7 @@ async def get_folder():
                 break
 
         if folder is None:
-            with db_session_factory() as session:
+            with db_session_factory(session) as session:
                 stmt = select(FolderInDb).where(FolderInDb.id == folder_hash)
                 f_in_db = session.execute(stmt).scalars().first()
                 if f_in_db is not None:
@@ -115,7 +119,7 @@ async def get_folder():
             folder = _folder
         except FileNotFoundError:
             # Try to lookup in db, maybe folder doesn't exist anymore?
-            with db_session_factory() as session:
+            with db_session_factory(session) as session:
                 stmt = (
                     select(FolderInDb)
                     .where(FolderInDb.full_path == str(folder_path))
@@ -130,32 +134,30 @@ async def get_folder():
     if folder is None:
         raise InvalidUsageError(
             f"Could not find folder with {folder_hash=} or path {folder_path=}.",
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
         )
 
-    return jsonify(folder)
+    return folder
 
 
-@inbox_bp.route("/tree/refresh", methods=["POST"])
+@inbox_router.post("/tree/refresh")
 async def refresh_cache():
     """Clear the cache for the path_to_dict function."""
     await trigger_clear_cache()
-    return "Ok"
+    return PlainTextResponse("Ok")
 
 
-@inbox_bp.route("/delete", methods=["DELETE"])
-async def delete():
+@inbox_router.delete("/delete")
+async def delete(params: dict[str, Any] = Body(...)):
     """Remove all folders provided in the request body via folder_paths.
 
     Parameters
     ----------
-    folder_paths : list[str]
-        The paths to the folders to remove.
-    folder_hashes : list[str]
-        The hashes of the folders to remove.
+    params : dict[str, Any]
+        Request body with ``folder_paths`` and ``folder_hashes`` of the folders
+        to remove.
 
     """
-    params = await request.get_json()
     folder_hashes, folder_paths = pop_folder_params(params, allow_empty=False)
     log.debug(f"Deleting folders: {folder_paths=}, {folder_hashes=}")
 
@@ -202,12 +204,10 @@ async def delete():
     # Clear the cache for the deleted folders
     await trigger_clear_cache()
 
-    return jsonify(
-        {
-            "deleted": [f.full_path for f in folders],
-            "hashes": [f.hash for f in folders],
-        }
-    )
+    return {
+        "deleted": [f.full_path for f in folders],
+        "hashes": [f.hash for f in folders],
+    }
 
 
 # ------------------------------------------------------------------------------------ #
@@ -231,22 +231,22 @@ class InboxStats(TypedDict):
     last_created: datetime | None
 
 
-@inbox_bp.route("/stats", methods=["GET"])
-async def stats_for_all():
+@inbox_router.get("/stats")
+async def stats_for_all(session: SessionDep):
     """Get the stats for all inbox folders.
 
     Parameters
     ----------
-    folder : str (optional)
-        The folder to compute stats for. If not provided, all inbox folders are used.
+    session : Session
+        Database session of this request.
 
     """
     folders = get_inbox_folders()
-    stats = await asyncio.gather(*(compute_stats(f) for f in folders))
-    return jsonify(stats)
+    stats = await asyncio.gather(*(compute_stats(f, session) for f in folders))
+    return stats
 
 
-async def compute_stats(folder: str):
+async def compute_stats(folder: str, session: Session):
     """Compute the stats for the inbox folder.
 
     # Path parameters
@@ -260,7 +260,7 @@ async def compute_stats(folder: str):
     p = Path(folder)
 
     # Compute session stats
-    with db_session_factory() as session:
+    with db_session_factory(session) as session:
         stmt = (
             select(func.count())
             .select_from(SessionStateInDb)

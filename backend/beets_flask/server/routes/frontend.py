@@ -1,32 +1,42 @@
 """The glue between the compiled vite frontend and our backend."""
 
-from quart import Blueprint, current_app, send_from_directory
+from pathlib import Path
 
-frontend_bp = Blueprint("frontend", __name__)
+from fastapi import APIRouter, Request, status
+from starlette.exceptions import HTTPException
+from starlette.responses import FileResponse
+
+frontend_router = APIRouter()
 
 
-# Register frontend folder
-# basically a reverse proxy for the frontend
-@frontend_bp.route("/", defaults={"path": "index.html"})
-@frontend_bp.route("/<path:path>")
-async def reverse_proxy(path):
-    """Link to vite resources."""
-    # not include assets
-    if (
-        "assets" not in path
-        and "logo_beets.png" not in path
-        and "logo_flask.png" not in path
-        and not path.startswith("favicon.ico")
-    ):
-        path = "index.html"
+@frontend_router.get("/", name="frontend_root")
+def frontend_root(request: Request):
+    """Serve the SPA entry point for the root URL."""
+    return _index(request)
 
-    # Remove everything infront of assets
-    if "assets" in path:
-        path = path[path.index("assets") :]
-    if "logo_beets.png" in path:
-        path = path[path.index("logo_beets.png") :]
-    if "logo_flask.png" in path:
-        path = path[path.index("logo_flask.png") :]
 
-    r = await send_from_directory(current_app.config["FRONTEND_DIST_DIR"], path)
-    return r
+@frontend_router.get("/{path:path}", name="frontend_path")
+def frontend_path(path: str, request: Request):
+    """Serve a built file, or fall back to the SPA for client-side routes."""
+    root = _dist_dir(request)
+    target = (root / path).resolve()
+    if target.is_relative_to(root) and target.is_file():
+        return _serve(target)
+    return _index(request)
+
+
+def _dist_dir(request: Request) -> Path:
+    return Path(request.app.state.config["FRONTEND_DIST_DIR"]).resolve()
+
+
+def _index(request: Request) -> FileResponse:
+    index = _dist_dir(request) / "index.html"
+    if not index.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return _serve(index)
+
+
+def _serve(path: Path) -> FileResponse:
+    response = FileResponse(path)
+    response.headers["Cache-Control"] = "no-cache"
+    return response

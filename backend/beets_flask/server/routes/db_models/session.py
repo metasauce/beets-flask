@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import TypedDict
+from typing import Any, TypedDict
 
-from quart import Response, jsonify, request
+from fastapi import Body, Query, status
 from rq.job import Job
 from sqlalchemy import func, select
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import Session, aliased
 
 from beets_flask import invoker
 from beets_flask.database import db_session_factory
@@ -33,6 +33,7 @@ from beets_flask.server.exceptions import (
     NotFoundError,
     SerializedException,
 )
+from beets_flask.server.routes.deps import SessionDep
 from beets_flask.server.utility import (
     pop_extra_meta,
     pop_folder_params,
@@ -40,9 +41,9 @@ from beets_flask.server.utility import (
 )
 from beets_flask.server.websocket.status import FolderStatusUpdate, JobStatusUpdate
 
-from .base import ModelAPIBlueprint
+from .base import ModelAPIRouter
 
-__all__ = ["MinimalSession", "SessionAPIBlueprint"]
+__all__ = ["MinimalSession", "SessionAPIRouter"]
 
 
 class MinimalBestCandidateInfo(TypedDict):
@@ -75,25 +76,32 @@ class MinimalSession(TypedDict):
     best_candidate: MinimalBestCandidateInfo
 
 
-class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
+class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
     def __init__(self):
         super().__init__(SessionStateInDb, url_prefix="/session")
 
     def _register_routes(self) -> None:
-        """Register the routes for the blueprint."""
+        """Register the routes for the session router."""
         super()._register_routes()
-        self.blueprint.route("/full", methods=["GET"])(self.get_full)
-        self.blueprint.route("/status", methods=["GET"])(self.get_status)
-        self.blueprint.route("/minimal", methods=["GET"])(self.get_minimal)
+        self.router.get("/full")(self.get_full)
+        self.router.get("/status")(self.get_status)
+        self.router.get("/minimal")(self.get_minimal)
 
-        self.blueprint.route("/enqueue", methods=["POST"])(self.enqueue)
-        self.blueprint.route("/add_candidates", methods=["POST"])(self.add_candidates)
+        self.router.post("/enqueue")(self.enqueue)
+        self.router.post("/add_candidates")(self.add_candidates)
 
-    async def get_full(self):
+    def get_full(
+        self,
+        session: SessionDep,
+        folder_hash: str | None = None,
+        folder_path: str | None = None,
+    ):
         """Returns the most recent session state for a given folder hash or path.
 
         Parameters
         ----------
+        session : Session
+            Database session of this request.
         folder_hash : str
             Live content hash of the folder to check.
         folder_path : str (optional)
@@ -102,15 +110,13 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
 
         """
 
-        folder_hash = request.args.get("folder_hash")
-        folder_path = request.args.get("folder_path")
-
         if not folder_hash and not folder_path:
             raise InvalidUsageError(
-                "Provide one folder hash OR one folder path", status_code=400
+                "Provide one folder hash OR one folder path",
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
-        with db_session_factory() as db_session:
+        with db_session_factory(session) as db_session:
             item = self.model.get_by_hash_and_path(
                 hash=folder_hash,
                 path=folder_path,
@@ -124,24 +130,32 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
                 # we manually handle this in sessionQueryOptions.
                 raise NotFoundError(
                     f"Item with {folder_hash=} {folder_path=} not found",
-                    status_code=200,
+                    status_code=status.HTTP_200_OK,
                 )
 
             mapper = SessionStateMapper(want_to_serialize=True)
             live_state = mapper.from_db(item, Context())
-            return jsonify(live_state.serialize())
+            return live_state.serialize()
 
-    async def get_minimal(self) -> Response:
+    def get_minimal(
+        self,
+        session: SessionDep,
+        folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
+        folder_paths: list[str] = Query(default=[], alias="folder_path"),
+    ):
         """Get minimal chip info for given folder(s).
 
         Parameters
         ----------
-        folder_hash : list[str]
-            Live content hashes of the folders to check, as repeated query
-            params.
-        folder_path : list[str]
-            Live paths of the folders to check, as repeated query params. Used as a
-            fallback to find sessions for folders whose content changed.
+        session : Session
+            Database session of this request.
+        folder_hashes : list[str]
+            Live content hashes of the folders to check, sent as repeated
+            ``folder_hash`` query params.
+        folder_paths : list[str]
+            Live paths of the folders to check, sent as repeated ``folder_path``
+            query params. Used as a fallback to find sessions for folders whose
+            content changed.
 
         Returns
         -------
@@ -153,18 +167,19 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
             omitted.
 
         """
-        folder_hashes = request.args.getlist("folder_hash")
-        folder_paths = request.args.getlist("folder_path")
-
         if len(folder_hashes) == 0:
-            raise InvalidUsageError("Provide at least one folder hash", status_code=400)
+            raise InvalidUsageError(
+                "Provide at least one folder hash",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
 
         if len(folder_hashes) != len(folder_paths):
             raise InvalidUsageError(
-                "Provide the same number of folder hashes and paths", status_code=400
+                "Provide the same number of folder hashes and paths",
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
-        with db_session_factory() as db_session:
+        with db_session_factory(session) as db_session:
             data: dict[str, MinimalSession] = {}
             session_ids = self.model.get_ids_by_hash_and_path(
                 list(zip(folder_hashes, folder_paths)),
@@ -268,9 +283,9 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
                         ),
                     )
 
-            return jsonify(data)
+            return data
 
-    async def enqueue(self):
+    async def enqueue(self, params: dict[str, Any] = Body(...)):
         """Start a new session or enqueue a job for an existing session.
 
         You need to specify the folder of the album,
@@ -280,7 +295,6 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
         - `kind` (str): The kind of the tag. See `invoker.EnqueueKind`.
 
         """
-        params = await request.get_json()
         folder_hashes, folder_paths = pop_folder_params(params)
         kind = pop_query_param(params, "kind", str)
         if not isinstance(kind, str):
@@ -303,27 +317,27 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
                 )
             )
 
-        return jsonify(
-            JobStatusUpdate(
-                message=f"{len(jobs)} added as kind: {kind}",
-                num_jobs=len(jobs),
-                job_metas=[j.get_meta() for j in jobs],  # type: ignore
-            )
+        return JobStatusUpdate(
+            message=f"{len(jobs)} added as kind: {kind}",
+            num_jobs=len(jobs),
+            job_metas=[j.get_meta() for j in jobs],  # type: ignore
         )
 
-    async def add_candidates(self):
+    async def add_candidates(
+        self, session: SessionDep, params: dict[str, Any] = Body(...)
+    ):
+        # awaits the invoker, so it stays async despite the sync session work.
         """Search for new candidates.
 
         Helper function which is pretty similar to enqueue. But only allows for a single
         folder hash and path.
         """
-        params = await request.get_json()
         task_id = pop_query_param(params, "task_id", str)
         session_id = pop_query_param(params, "session_id", str)
 
         folder_hash: str | None = None
         folder_path: str | None = None
-        with db_session_factory() as db_session:
+        with db_session_factory(session) as db_session:
             # Get path, hash by task_id
             if session_id is not None:
                 stmt_session = select(SessionStateInDb).where(
@@ -364,33 +378,34 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
             **params,
         )
 
-        return jsonify(
-            JobStatusUpdate(
-                message=f"searching_candidates for {folder_path} folders",
-                num_jobs=1,
-                job_metas=[job.get_meta()],  # type: ignore
-            )
+        return JobStatusUpdate(
+            message=f"searching_candidates for {folder_path} folders",
+            num_jobs=1,
+            job_metas=[job.get_meta()],  # type: ignore
         )
 
-    async def get_status(self):
+    def get_status(
+        self,
+        session: SessionDep,
+        folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
+        folder_paths: list[str] = Query(default=[], alias="folder_path"),
+    ):
         """Get the current import status for the given folder(s).
 
         Without any params, returns the status of all folders.
         """
 
-        folder_hashes = request.args.getlist("folder_hash")
-        folder_paths = request.args.getlist("folder_path")
-
         if len(folder_hashes) != len(folder_paths):
             raise InvalidUsageError(
-                "Provide the same number of folder hashes and paths", status_code=400
+                "Provide the same number of folder hashes and paths",
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
         stats: list[FolderStatusUpdate] = []
 
         if len(folder_hashes) == 0:
             stmt = select(FolderInDb).order_by(FolderInDb.created_at.desc())
-            with db_session_factory() as session:
+            with db_session_factory(session) as session:
                 folders = session.execute(stmt).scalars().all()
                 folder_hashes = [f.hash for f in folders]
                 folder_paths = [f.full_path for f in folders]
@@ -403,7 +418,7 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
 
         for hash, path in zip(folder_hashes, folder_paths):
             log.debug(f"Checking folder status via session from db: {path} ({hash})")
-            db_status, db_date, db_exc = _get_folder_status_from_db(hash)
+            db_status, db_date, db_exc = _get_folder_status_from_db(hash, session)
             log.debug(f"Found {db_status=} {db_date=} {db_exc=}")
 
             log.debug(f"Checking folder status via job queues: {path} ({hash})")
@@ -439,13 +454,14 @@ class SessionAPIBlueprint(ModelAPIBlueprint[SessionStateInDb]):
                 FolderStatusUpdate(path=str(path), hash=hash, status=status, exc=exc)
             )
 
-        return jsonify(stats)
+        return stats
 
 
 def _get_folder_status_from_db(
     hash: str,
+    session: Session,
 ) -> tuple[FolderStatus, datetime | None, SerializedException | None]:
-    with db_session_factory() as db_session:
+    with db_session_factory(session) as db_session:
         stmt_s = (
             select(SessionStateInDb)
             .where(SessionStateInDb.folder_hash == hash)

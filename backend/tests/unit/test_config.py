@@ -8,7 +8,7 @@ import yaml
 from eyconf.validation import MultiConfigurationError
 from eyconf.validation.exceptions import ConfigurationError
 
-from beets_flask.config import get_config
+from beets_flask.config import get_config, server_config
 
 
 @pytest.fixture()
@@ -31,6 +31,18 @@ def hide_config():
 
 
 class TestConfig:
+    def test_testing_uses_an_in_memory_database(self):
+        """Only the testing config runs against memory; dev writes a file."""
+        previous_config = server_config.config
+
+        testing_uri = server_config.init_server_config("test").DATABASE_URI
+        assert "mode=memory" in testing_uri
+        assert (
+            "memory" not in server_config.init_server_config("dev_local").DATABASE_URI
+        )
+
+        server_config.config = previous_config
+
     def test_path_getters(self):
         """Test that config path getters return correct paths."""
         config = get_config()

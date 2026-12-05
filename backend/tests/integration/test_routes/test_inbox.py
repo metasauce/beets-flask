@@ -10,6 +10,21 @@ from beets_flask.disk import Folder
 
 from ..test_flows import SendStatusMockMixin
 
+
+async def test_refresh_cache_response_is_plain_text(client, monkeypatch):
+    async def clear_cache():
+        pass
+
+    monkeypatch.setattr(
+        "beets_flask.server.routes.inbox.trigger_clear_cache", clear_cache
+    )
+    response = await client.post("/api_v1/inbox/tree/refresh")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.content == b"Ok"
+
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -42,14 +57,15 @@ class TestDeleteEndpoint(SendStatusMockMixin):
         # Assuming the hashes are already known
         f1 = Folder.from_path(self.tmp_path / "basic")
 
-        response = await client.delete(
+        response = await client.request(
+            "DELETE",
             "/api_v1/inbox/delete",
             json={
                 "folder_paths": [f1.full_path],
                 "folder_hashes": [f1.hash],
             },
         )
-        data = await response.get_json()
+        data = response.json()
 
         assert response.status_code == 200
         assert data["deleted"] == [f1.full_path]
@@ -71,11 +87,12 @@ class TestDeleteEndpoint(SendStatusMockMixin):
             folder_paths.reverse()
             folder_hashes.reverse()
 
-        response = await client.delete(
+        response = await client.request(
+            "DELETE",
             "/api_v1/inbox/delete",
             json={"folder_paths": folder_paths, "folder_hashes": folder_hashes},
         )
-        data = await response.get_json()
+        data = response.json()
 
         assert response.status_code == 200
         assert data["deleted"]
@@ -93,11 +110,12 @@ class TestDeleteEndpoint(SendStatusMockMixin):
         folder_paths = [f1.full_path, f2.full_path, f1.full_path]
         folder_hashes = [f1.hash, f2.hash, f1.hash]
 
-        response = await client.delete(
+        response = await client.request(
+            "DELETE",
             "/api_v1/inbox/delete",
             json={"folder_paths": folder_paths, "folder_hashes": folder_hashes},
         )
-        data = await response.get_json()
+        data = response.json()
 
         assert response.status_code == 200
         assert data["deleted"]
@@ -107,14 +125,15 @@ class TestDeleteEndpoint(SendStatusMockMixin):
         # Assuming the hashes are already known
         f1 = Folder.from_path(self.tmp_path / "basic")
 
-        response = await client.delete(
+        response = await client.request(
+            "DELETE",
             "/api_v1/inbox/delete",
             json={
                 "folder_paths": [f1.full_path],
                 "folder_hashes": ["invalid_hash"],
             },
         )
-        data = await response.get_json()
+        data = response.json()
 
         assert response.status_code == 400
         assert data["type"] == "InvalidUsageError"

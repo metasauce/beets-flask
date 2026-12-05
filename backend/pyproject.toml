@@ -13,7 +13,8 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
 ]
 dependencies = [
-    "quart>=0.20.0",
+    # max_body_size on FastAPI(...) landed in 0.165
+    "fastapi>=0.165.0",
     "confuse>=2.0.1",
     "beets==2.14.0",
     "sqlalchemy>=2.0.35",
@@ -59,6 +60,7 @@ test = [
     "pytest-benchmark>=5.2.3",
     "pytest-asyncio>=0.23.8",
     "pytest-cov>=5.0.0",
+    "httpx>=0.27.0",
     "fakeredis",
 ]
 docs = [
@@ -131,6 +133,9 @@ fixable = ["ALL"]
 # SQLAlchemy resolves Mapped[...] annotations at runtime, so these imports
 # must stay outside TYPE_CHECKING blocks.
 "**/beets_flask/database/models/*" = ["TC001", "TC002", "TC003"]
+# FastAPI resolves handler and dependency annotations at runtime to build the
+# dependency graph, so these imports must stay outside TYPE_CHECKING blocks.
+"**/beets_flask/server/routes/**" = ["TC001", "TC002", "TC003"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["beets_flask", "tests"]

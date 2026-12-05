@@ -1,11 +1,10 @@
-"""Server configuration for flask app.
+"""Server configuration for the app.
 
 We have different configurations classes for
 different environments further you may create
 a custom configuration class for your own needs.
 
-The configuration classes are parse in the `create_app`
-function in the `__init__.py` file.
+The configuration classes are parsed by `init_server_config`.
 """
 
 from __future__ import annotations
@@ -22,17 +21,11 @@ cwd = os.getcwd()
 
 
 class ServerConfig:
-    DEBUG = False
     TESTING = False
 
     # If the database should be reset on start
     # Useful for development
     RESET_DB_ON_START = False
-
-    # If errors should be thrown or
-    # caught and logged
-    # Enable for production!
-    PROPAGATE_EXCEPTIONS = False
 
     # Database URI
     DATABASE_URI = "sqlite:///beets-flask-sqlite.db"
@@ -44,33 +37,19 @@ class ServerConfig:
     # For file uploads
     MAX_CONTENT_LENGTH = 2 * 1024 * 1024 * 1024  # 2 GB
 
-    # Not sure if this is even used!
-    SECRET_KEY = "secret"
-
-    def as_dict(self) -> dict:
-        return {
-            "DEBUG": ServerConfig.DEBUG,
-            "TESTING": ServerConfig.TESTING,
-            "RESET_DB_ON_START": ServerConfig.RESET_DB_ON_START,
-            "PROPAGATE_EXCEPTIONS": ServerConfig.PROPAGATE_EXCEPTIONS,
-            "DATABASE_URI": ServerConfig.DATABASE_URI,
-            "SECRET_KEY": ServerConfig.SECRET_KEY,
-        }
-
     def __getitem__(self, key):
         return getattr(self, key)
 
 
 class Testing(ServerConfig):
     TESTING = True
-    DATABASE_URI = "sqlite:///:memory:?cache=shared"
-    # temporary in-memory database
-    # DATABASE_URI = "sqlite://"
+    # Shared-cache in-memory database: every connection sees the same schema and
+    # setup_database pins one connection so it survives the request.
+    DATABASE_URI = "sqlite:///file:beetsflask-test?mode=memory&cache=shared&uri=true"
 
 
 class DevelopmentLocal(ServerConfig):
     RESET_DB_ON_START = True
-    DEBUG = True
     DATABASE_URI = f"sqlite:///{cwd}/beets-flask-sqlite.db"
 
 
@@ -78,14 +57,11 @@ class DevelopmentDocker(ServerConfig):
     DATABASE_URI = (
         f"sqlite:////{os.getenv('BEETSFLASKDIR')}/beets-flask-sqlite.db?timeout=5"
     )
-    DEBUG = True
 
 
 # production
 class DeploymentDocker(DevelopmentDocker):
-    DEBUG = False
     TESTING = False
-    PROPAGATE_EXCEPTIONS = True
     FRONTEND_DIST_DIR = "/repo/frontend/dist/"
 
 
@@ -112,16 +88,10 @@ def init_server_config(input_config: str | ServerConfig | None = None) -> Server
     return config
 
 
-# if "RQ_WORKER_ID" in os.environ:
-# not elegant, but we also need to initalize the config in workers,
-# where the app init is not called
-# and for some reason it is needed in global space. revisit this in quartz port
-
-
 config: ServerConfig | None = None
 
 
-def get_flask_config() -> ServerConfig:
+def get_server_config() -> ServerConfig:
     global config
     if not config:
         config = init_server_config()

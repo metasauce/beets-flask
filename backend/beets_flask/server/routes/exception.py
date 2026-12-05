@@ -1,154 +1,130 @@
-"""Exceptions and error handling for the Quart application.
+"""Exception handlers that keep the error shape the frontend parses.
 
-This module contains the error handling logic for the Quart application.
-It provides a way to handle errors in a consistent way and return them
-serialized to the frontend to handle gracefully.
+Every error, from an ``ApiError`` raised in a handler to a Starlette 404, leaves
+as ``{"type", "message", "description"}`` so ``APIError`` can read it.
 """
 
 import traceback
+from http import HTTPStatus
 
 from confuse import ConfigError
-from quart import Blueprint, jsonify
-from werkzeug.exceptions import HTTPException
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException
+from starlette.responses import Response
 
 from beets_flask import log
-from beets_flask.server.exceptions import (
-    ApiError,
-    IntegrityError,
-    InvalidUsageError,
-    NotFoundError,
-    SerializedException,
-)
-
-error_bp = Blueprint("error", __name__)
+from beets_flask.server.exceptions import ApiError, SerializedException
+from beets_flask.server.responses import JSONResponse
 
 
-@error_bp.app_errorhandler(NotImplementedError)
-async def handle_not_implemented(error):
-    return (
-        SerializedException(
-            type=type(error).__name__,
-            message=str(error),
-            description="This feature is not implemented yet",
-        ),
-        501,
-    )
+def _serialized(
+    error: Exception,
+    status_code: int,
+    description: str | None = None,
+    trace: str | None = None,
+) -> JSONResponse:
+    """Render an exception in the shape the frontend parses.
 
-
-@error_bp.app_errorhandler(ApiError)
-async def handle_api_exception(exc: ApiError):
-    """Api exceptions can set their own status code.
-
-    see ../exception.py for more details.
+    ``description`` falls back to the exception's docstring.
     """
-    return (
-        SerializedException(
-            type=type(exc).__name__,
-            message=str(exc),
-            description=exc.__doc__,
-        ),
-        exc.status_code,
+    payload = SerializedException(
+        type=type(error).__name__,
+        message=str(error),
+        description=description or error.__doc__,
     )
+    if trace is not None:
+        payload["trace"] = trace
+    return JSONResponse(payload, status_code=status_code)
 
 
-@error_bp.app_errorhandler(ConfigError)
-async def handle_config_exception(error: ConfigError):
-    log.error(f"Configuration Error: {error}")
-    return (
-        SerializedException(
-            type=type(error).__name__,
-            message=str(error),
-            description=error.__doc__,
-        ),
-        400,
-    )
+def register_exception_handlers(app: FastAPI) -> None:
+    """Install the handlers on ``app``."""
 
+    @app.exception_handler(ApiError)
+    async def handle_api_error(request: Request, exc: ApiError) -> Response:
+        return _serialized(exc, exc.status_code)
 
-@error_bp.app_errorhandler(FileNotFoundError)
-async def handle_file_not_found(error: FileNotFoundError):
-    return (
-        jsonify(
+    @app.exception_handler(ConfigError)
+    async def handle_config_error(request: Request, exc: ConfigError) -> Response:
+        log.error(f"Configuration Error: {exc}")
+        return _serialized(exc, status.HTTP_400_BAD_REQUEST)
+
+    @app.exception_handler(NotImplementedError)
+    async def handle_not_implemented(
+        request: Request, exc: NotImplementedError
+    ) -> Response:
+        return _serialized(
+            exc, status.HTTP_501_NOT_IMPLEMENTED, "This feature is not implemented yet"
+        )
+
+    @app.exception_handler(FileNotFoundError)
+    async def handle_file_not_found(
+        request: Request, exc: FileNotFoundError
+    ) -> Response:
+        return _serialized(exc, status.HTTP_404_NOT_FOUND, "This file was not found")
+
+    @app.exception_handler(HTTPException)
+    async def handle_http_exception(request: Request, exc: HTTPException) -> Response:
+        """Normalize Starlette's status/detail pair into the wire format."""
+        description = str(exc.detail)
+        default_descriptions = {
+            400: (
+                "The browser (or proxy) sent a request that this server could not "
+                "understand."
+            ),
+            404: (
+                "The requested URL was not found on the server. If you entered the "
+                "URL manually please check your spelling and try again."
+            ),
+            405: "The method is not allowed for the requested URL.",
+        }
+        if description == HTTPStatus(exc.status_code).phrase:
+            description = default_descriptions.get(exc.status_code, description)
+
+        error_type = {
+            400: "BadRequest",
+            404: "NotFound",
+            405: "MethodNotAllowed",
+            413: "RequestEntityTooLarge",
+            415: "UnsupportedMediaType",
+        }.get(exc.status_code, type(exc).__name__)
+        return JSONResponse(
             SerializedException(
-                type=type(error).__name__,
-                message=str(error),
-                description="This file was not found",
-            )
-        ),
-        404,
-    )
+                type=error_type,
+                message=f"{exc.status_code} {HTTPStatus(exc.status_code).phrase}: "
+                f"{description}",
+                description=description,
+            ),
+            status_code=exc.status_code,
+            headers=exc.headers,
+        )
 
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> Response:
+        """Replace FastAPI's ``{"detail": [...]}``, which ``APIError`` cannot read."""
+        problems = "; ".join(
+            f"{'.'.join(str(part) for part in error['loc'][1:]) or 'request'}: "
+            f"{error['msg']}"
+            for error in exc.errors()
+        )
+        return JSONResponse(
+            SerializedException(
+                type="ValidationError",
+                message="Invalid request parameters",
+                description=problems,
+            ),
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
 
-@error_bp.app_errorhandler(HTTPException)
-async def handle_exception(exc: HTTPException):
-    """Return JSON instead of HTML for werkzeug HTTP errors."""
-    # start with the correct headers and status code from the error
-    return (
-        SerializedException(
-            type=type(exc).__name__,
-            message=str(exc),
-            description=exc.description,
-        ),
-        exc.code or 500,
-    )
-
-
-@error_bp.app_errorhandler(Exception)
-async def handle_generic_error(exc: Exception):
-    log.exception(f"Unhandled exception: {exc}")
-    return (
-        SerializedException(
-            type=type(exc).__name__,
-            message=str(exc),
-            description="An unhandled exception occurred",
+    @app.exception_handler(Exception)
+    async def handle_generic_error(request: Request, exc: Exception) -> Response:
+        log.exception(f"Unhandled exception: {exc}")
+        return _serialized(
+            exc,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "An unhandled exception occurred",
             trace="".join(traceback.format_tb(exc.__traceback__)),
-        ),
-        500,
-    )
-
-
-# ---------------------------------------------------------------------------- #
-#                      Test the error handling endpoints                       #
-# ---------------------------------------------------------------------------- #
-# see test/test_routes/test_exceptions.py for more details
-
-
-# Api exceptions
-@error_bp.route("/error/api", methods=["GET"])
-async def error():
-    raise ApiError("This is a bad request")
-
-
-@error_bp.route("/error/invalidUsage", methods=["GET"])
-async def invalid_usage():
-    raise InvalidUsageError("This is a bad request")
-
-
-@error_bp.route("/error/notFound", methods=["GET"])
-async def not_found():
-    raise NotFoundError("This is a not found error")
-
-
-@error_bp.route("/error/integrity", methods=["GET"])
-async def integrity():
-    raise IntegrityError("This is an integrity error")
-
-
-# Generic exceptions
-@error_bp.route("/error/notImplemented", methods=["GET"])
-async def not_implemented():
-    raise NotImplementedError("This is not implemented")
-
-
-@error_bp.route("/error/configError", methods=["GET"])
-async def config_error():
-    raise ConfigError("This is a config error")
-
-
-@error_bp.route("/error/fileNotFound", methods=["GET"])
-async def file_not_found():
-    raise FileNotFoundError("This is a file not found error")
-
-
-@error_bp.route("/error/genericError", methods=["GET"])
-async def generic_error():
-    raise Exception("An unhandled exception occurred")
+        )

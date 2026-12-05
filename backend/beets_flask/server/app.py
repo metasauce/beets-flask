@@ -1,89 +1,60 @@
 from __future__ import annotations
 
-import json
 import os
-from dataclasses import asdict, is_dataclass
-from datetime import date, datetime
-from enum import Enum
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
 
-from quart import Quart
-from quart.json.provider import DefaultJSONProvider
+import socketio
+from fastapi import FastAPI
 
-from ..config.flask_config import ServerConfig, init_server_config
+from ..config.server_config import ServerConfig, init_server_config
 from ..logger import log
+from .responses import JSONResponse
 
 if TYPE_CHECKING:
-    from ..config.flask_config import ServerConfig
+    from collections.abc import AsyncIterator
 
 
-def create_app(config: str | ServerConfig | None = None) -> Quart:
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Own the database engine for as long as the ASGI application runs."""
+    from ..database import dispose_database, setup_database
+
+    setup_database()
+    try:
+        yield
+    finally:
+        dispose_database()
+
+
+def create_app(config: str | ServerConfig | None = None):
+    """Build the FastAPI application and wrap it with the Socket.IO ASGI app.
+
+    Configuration lives on ``app.state`` and the database engine is tied to the
+    application lifetime; Socket.IO wraps the result so a single ASGI server can
+    serve both protocols.
+    """
     config = config or os.getenv("BEETSFLASK_ENV", None)
-    # create and configure the app
-    app = Quart(__name__, instance_relative_config=True)
-
     config = init_server_config(config)
-    app.config.from_object(config)
-    # make routes with and without trailing slahes the same
-    app.url_map.strict_slashes = False
-    app.json = CustomProvider(app)
+    app = FastAPI(
+        lifespan=lifespan,
+        default_response_class=JSONResponse,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        max_body_size=config.MAX_CONTENT_LENGTH,
+    )
+    app.state.config = config
 
-    global socketio
-    # app.wsgi_app = socketio.WSGIApp(sio, app.wsgi_app)
-
-    # sqlite
-    from ..database import setup_database
-
-    setup_database(app)
-
-    # Register different blueprints & websocket routes
-    # In production, we use the frontend.py route to deliver vite's dist folder
     from .routes import register_routes
-    from .websocket import register_socketio
+    from .routes.exception import register_exception_handlers
+    from .websocket import register_socketio, sio
 
     register_routes(app)
-    register_socketio(app)
+    register_exception_handlers(app)
+    register_socketio()
 
-    log.debug("Quart app created!")
-
-    return app
-
-
-# ------------------------------- Json encoder ------------------------------- #
-# Allows to serialize bytes and datetime objects in dictionaries to json
-# The default encoder does not support this!
-# Has to be added to the app with app.json = CustomProvider(app)
-# FIXME: We might be able to remove this once our serialized state does not
-# contain bytes or datetime objects
-
-
-class CustomProvider(DefaultJSONProvider):
-    def dumps(self, obj: Any, **kwargs: Any) -> str:
-        return json.dumps(obj, cls=Encoder, **kwargs)
-
-
-class Encoder(json.JSONEncoder):
-    def default(self, o):
-        if isinstance(o, bytes):
-            # Mainly used for paths
-            # b'/path/to/file' -> '/path/to/file'
-            # Might yield strange results for other byte objects
-            return o.decode("utf-8")
-
-        if isinstance(o, (datetime, date)):
-            return o.isoformat()
-
-        # Dataclasses are not serializable by default
-        if is_dataclass(o) and not isinstance(o, type):
-            return asdict(o)
-
-        # Enum values are not serializable by default
-        if isinstance(o, Enum):
-            return o.value
-
-        # Path to string
-        if isinstance(o, Path):
-            return str(o)
-
-        return json.JSONEncoder.default(self, o)
+    log.debug("FastAPI app created!")
+    # Keep Socket.IO's established protocol and mount it outside FastAPI so the
+    # same ASGI server can dispatch both Socket.IO traffic and HTTP routes.
+    return socketio.ASGIApp(sio, other_asgi_app=app, socketio_path="/socket.io")

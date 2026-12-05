@@ -31,9 +31,9 @@ export default defineConfig(({ mode }) => {
              * in dev.
              *
              * For production, the frontend and
-             * backend are served from the quart
-             * app, so the api calls are made
-             * to and from the same port.
+             * backend are served from the same
+             * FastAPI app, so the api calls are
+             * made to and from the same port.
              */
             proxy: {
                 '^/api_v1/.*': {
