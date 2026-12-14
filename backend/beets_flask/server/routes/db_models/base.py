@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 from beets_flask.database.models.base import Base
 from beets_flask.server.exceptions import InvalidUsageError
 from beets_flask.server.routes.deps import SessionDep
-from beets_flask.server.utility import pop_query_param
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -19,11 +18,7 @@ T = TypeVar("T", bound=Base)
 
 
 class ModelAPIRouter[T: Base]:
-    """Generic API router for a model.
-
-    Any database model can be used with this router. Allows
-    for easy CRUD operations on the model.
-    """
+    """Generic CRUD router for a database model."""
 
     router: APIRouter
     model: type[T]
@@ -45,31 +40,24 @@ class ModelAPIRouter[T: Base]:
         self.router.get("/id/{id}")(self.get_by_id)
         self.router.delete("/id/{id}")(self.delete_by_id)
 
-    def get_all(self, request: Request, session: SessionDep):
-        params = dict(request.query_params)
-        # Cursor is encoded as a string in the format "datetime,id" where date
-        # is the creation date as integer and id is the id of the item.
-        cursor = pop_query_param(
-            params,
-            "cursor",
-            _cursor_from_string,
+    def get_all(
+        self,
+        request: Request,
+        session: SessionDep,
+        cursor: str | None = None,
+        n_items: int = 50,
+    ):
+        items, next_cursor = _get_n_with_cursor(
+            self.model, session, _cursor_from_string(cursor), n_items
         )
-        n_items = pop_query_param(
-            params,
-            "n_items",
-            int,
-            50,
-        )
-
-        items, next_cursor = _get_n_with_cursor(self.model, session, cursor, n_items)
 
         cursor_str = _cursor_to_string(next_cursor)
-
-        if cursor_str is not None:
-            next = f"{request.url.path}?cursor={cursor_str}&n_items={n_items}"
-        else:
-            next = None
-        return {"items": items, "next": next}
+        next_url = (
+            f"{request.url.path}?cursor={cursor_str}&n_items={n_items}"
+            if cursor_str is not None
+            else None
+        )
+        return {"items": items, "next": next_url}
 
     def get_by_id(self, id: str, session: SessionDep):
         item = self.model.get_by(self.model.id == id, session=session)
@@ -100,13 +88,14 @@ def _cursor_to_string(cursor: tuple[datetime, str] | None) -> str | None:
 
 
 def _cursor_from_string(cursor: str | None) -> tuple[datetime, str] | None:
+    """Decode a cursor encoded as hex of ``"datetime,id"``."""
     if cursor is None:
         return None
-    cursor = bytes.fromhex(cursor).decode("utf-8")
-    c = cursor.split(",")
-    if len(c) != 2:
-        return None
-    return datetime.fromisoformat(c[0]), c[1]
+    try:
+        created_at, item_id = bytes.fromhex(cursor).decode("utf-8").split(",")
+        return datetime.fromisoformat(created_at), item_id
+    except ValueError as exc:
+        raise InvalidUsageError("Invalid parameter'cursor'") from exc
 
 
 def _get_n_with_cursor[T: Base](
@@ -115,10 +104,7 @@ def _get_n_with_cursor[T: Base](
     cursor: tuple[datetime, str] | None = None,
     n_items: int = 50,
 ):
-    """Seek pagination for all items in the database.
-
-    Returns a list of items and a cursor for the next page.
-    """
+    """Seek pagination for all items in the database."""
     query = select(model)
     if cursor:
         query = query.where(

@@ -1,15 +1,16 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Any, TypedDict
+from pathlib import Path
+from typing import TypedDict
 
-from fastapi import Body, Query, status
+from fastapi import Query, status
+from pydantic import BaseModel, ConfigDict, Field
 from rq.job import Job
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
 from beets_flask import invoker
-from beets_flask.database import db_session_factory
 from beets_flask.database.mapper.base import Context
 from beets_flask.database.mapper.states import SessionStateMapper
 from beets_flask.database.models.match import (
@@ -27,6 +28,7 @@ from beets_flask.database.models.states import (
     TaskStateInDb,
 )
 from beets_flask.importer.progress import FolderStatus, Progress
+from beets_flask.invoker.job import ExtraJobMeta
 from beets_flask.logger import log
 from beets_flask.server.exceptions import (
     InvalidUsageError,
@@ -34,11 +36,6 @@ from beets_flask.server.exceptions import (
     SerializedException,
 )
 from beets_flask.server.routes.deps import SessionDep
-from beets_flask.server.utility import (
-    pop_extra_meta,
-    pop_folder_params,
-    pop_query_param,
-)
 from beets_flask.server.websocket.status import FolderStatusUpdate, JobStatusUpdate
 
 from .base import ModelAPIRouter
@@ -47,12 +44,7 @@ __all__ = ["MinimalSession", "SessionAPIRouter"]
 
 
 class MinimalBestCandidateInfo(TypedDict):
-    """Minimal best match info.
-
-    Data conciouse representation of the best match for a session, used for
-    chips and minimal session info. This is a subset of the full match state,
-    containing only the most relevant information for quick access.
-    """
+    """Minimal best-match info for chips and session summaries."""
 
     data_source: str
     distance: float
@@ -60,12 +52,7 @@ class MinimalBestCandidateInfo(TypedDict):
 
 
 class MinimalSession(TypedDict):
-    """Minimal session info.
-
-    Data conciouse representation of the session, used for chips and minimal session
-    info. This is a subset of the full session state, containing only the most
-    relevant information for quick access.
-    """
+    """Minimal session info for chips and session summaries."""
 
     session_id: str
     # The folder hash for when the session was run. May differ from the
@@ -74,6 +61,36 @@ class MinimalSession(TypedDict):
 
     # Minimal info for the best candidate
     best_candidate: MinimalBestCandidateInfo
+
+
+class EnqueueRequest(BaseModel):
+    """Body of the enqueue endpoint: folder selection plus job options."""
+
+    model_config = ConfigDict(extra="allow")
+
+    kind: str | None = None
+    folder_hashes: list[str] = Field(default_factory=list)
+    folder_paths: list[Path] = Field(default_factory=list)
+    job_frontend_refs: list[str] | None = None
+
+
+class AddCandidatesRequest(BaseModel):
+    """Body of the add_candidates endpoint."""
+
+    model_config = ConfigDict(extra="allow")
+
+    task_id: str | None = None
+    session_id: str | None = None
+    job_frontend_refs: list[str] | None = None
+
+
+def _extra_meta(job_refs: list[str] | None, n_jobs: int) -> list[ExtraJobMeta]:
+    """One entry of job metadata per job."""
+    if job_refs is None:
+        return [ExtraJobMeta() for _ in range(n_jobs)]
+    if len(job_refs) != n_jobs:
+        raise InvalidUsageError(f"job_frontend_refs must be a list of length {n_jobs}")
+    return [ExtraJobMeta(job_frontend_ref=ref) for ref in job_refs]
 
 
 class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
@@ -96,19 +113,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
         folder_hash: str | None = None,
         folder_path: str | None = None,
     ):
-        """Returns the most recent session state for a given folder hash or path.
-
-        Parameters
-        ----------
-        session : Session
-            Database session of this request.
-        folder_hash : str
-            Live content hash of the folder to check.
-        folder_path : str (optional)
-            Path of the folder to check. Used as a fallback to find sessions for folders
-            whose content changed.
-
-        """
+        """Return the latest session state for a folder hash or fallback path."""
 
         if not folder_hash and not folder_path:
             raise InvalidUsageError(
@@ -116,26 +121,25 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
 
-        with db_session_factory(session) as db_session:
-            item = self.model.get_by_hash_and_path(
-                hash=folder_hash,
-                path=folder_path,
-                db_session=db_session,
+        item = self.model.get_by_hash_and_path(
+            hash=folder_hash,
+            path=folder_path,
+            db_session=session,
+        )
+
+        if not item:
+            # TODO: by path, validation of session hash
+            # raise, but we do not want to spam the
+            # frontend console with errors.
+            # we manually handle this in sessionQueryOptions.
+            raise NotFoundError(
+                f"Item with {folder_hash=} {folder_path=} not found",
+                status_code=status.HTTP_200_OK,
             )
 
-            if not item:
-                # TODO: by path, validation of session hash
-                # raise, but we do not want to spam the
-                # frontend console with errors.
-                # we manually handle this in sessionQueryOptions.
-                raise NotFoundError(
-                    f"Item with {folder_hash=} {folder_path=} not found",
-                    status_code=status.HTTP_200_OK,
-                )
-
-            mapper = SessionStateMapper(want_to_serialize=True)
-            live_state = mapper.from_db(item, Context())
-            return live_state.serialize()
+        mapper = SessionStateMapper(want_to_serialize=True)
+        live_state = mapper.from_db(item, Context())
+        return live_state.serialize()
 
     def get_minimal(
         self,
@@ -143,30 +147,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
         folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
         folder_paths: list[str] = Query(default=[], alias="folder_path"),
     ):
-        """Get minimal chip info for given folder(s).
-
-        Parameters
-        ----------
-        session : Session
-            Database session of this request.
-        folder_hashes : list[str]
-            Live content hashes of the folders to check, sent as repeated
-            ``folder_hash`` query params.
-        folder_paths : list[str]
-            Live paths of the folders to check, sent as repeated ``folder_path``
-            query params. Used as a fallback to find sessions for folders whose
-            content changed.
-
-        Returns
-        -------
-        dict[str, MinimalChipInfo]
-            Keyed by live folder hash: `session_id` and `folder_hash` of the
-            resolved session, `duplicate` (beets id of the duplicate for the
-            best match, or null), `distance` (normalized match distance of
-            the best match) and `data_source`. Folders without a session are
-            omitted.
-
-        """
+        """Return minimal best-match chip info keyed by live folder hash."""
         if len(folder_hashes) == 0:
             raise InvalidUsageError(
                 "Provide at least one folder hash",
@@ -179,134 +160,115 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
 
-        with db_session_factory(session) as db_session:
-            data: dict[str, MinimalSession] = {}
-            session_ids = self.model.get_ids_by_hash_and_path(
-                list(zip(folder_hashes, folder_paths)),
-                db_session,
-            )
-            resolved_ids = [sid for sid in session_ids if sid is not None]
-            if resolved_ids:
-                # Rank candidates within each session by their normalized
-                # distance (CandidateStateInDb.normalized_distance) so only the
-                # best candidate per session is loaded. Select just the scalar
-                # fields we need - no ORM entities, so no tasks or matches are
-                # loaded.
-                #
-                # AlbumMatch/TrackMatch are joined-table subclasses of Match:
-                # aliased(..., flat=True) prevents SQLAlchemy from
-                # auto-generating overlapping-table aliases.
-                album_match = aliased(AlbumMatch, flat=True)
-                track_match = aliased(TrackMatch, flat=True)
+        data: dict[str, MinimalSession] = {}
+        session_ids = self.model.get_ids_by_hash_and_path(
+            list(zip(folder_hashes, folder_paths)),
+            session,
+        )
+        resolved_ids = [sid for sid in session_ids if sid is not None]
+        if resolved_ids:
+            # Rank candidates within each session by their normalized
+            # distance (CandidateStateInDb.normalized_distance) so only the
+            # best candidate per session is loaded. Select just the scalar
+            # fields we need - no ORM entities, so no tasks or matches are
+            # loaded.
+            #
+            # AlbumMatch/TrackMatch are joined-table subclasses of Match:
+            # aliased(..., flat=True) prevents SQLAlchemy from
+            # auto-generating overlapping-table aliases.
+            album_match = aliased(AlbumMatch, flat=True)
+            track_match = aliased(TrackMatch, flat=True)
 
-                # build the CTE/subquery for ranking
-                best_candidate = (
-                    select(
-                        SessionStateInDb.folder_hash,
-                        SessionStateInDb.id.label("session_id"),
-                        CandidateStateInDb.duplicate_ids,
-                        CandidateStateInDb.normalized_distance.label("distance"),
-                        func.coalesce(
-                            AlbumInfo.data["data_source"].as_string(),
-                            TrackInfo.data["data_source"].as_string(),
-                        ).label("data_source"),
-                        func.row_number()
-                        .over(
-                            partition_by=SessionStateInDb.id,
-                            order_by=CandidateStateInDb.normalized_distance,
-                        )
-                        .label("rn"),
+            # build the CTE/subquery for ranking
+            best_candidate = (
+                select(
+                    SessionStateInDb.folder_hash,
+                    SessionStateInDb.id.label("session_id"),
+                    CandidateStateInDb.duplicate_ids,
+                    CandidateStateInDb.normalized_distance.label("distance"),
+                    func.coalesce(
+                        AlbumInfo.data["data_source"].as_string(),
+                        TrackInfo.data["data_source"].as_string(),
+                    ).label("data_source"),
+                    func.row_number()
+                    .over(
+                        partition_by=SessionStateInDb.id,
+                        order_by=CandidateStateInDb.normalized_distance,
                     )
-                    .select_from(CandidateStateInDb)
-                    .join(
-                        TaskStateInDb,
-                        TaskStateInDb.id == CandidateStateInDb.task_id,
-                    )
-                    .join(
-                        SessionStateInDb,
-                        SessionStateInDb.id == TaskStateInDb.session_id,
-                    )
-                    .join(Match, Match.id == CandidateStateInDb.match_id)
-                    .join(Distance, Distance.id == Match.distance_id)
-                    # we need outer joins because of the polymorphism of match
-                    .outerjoin(album_match, album_match.id == Match.id)
-                    .outerjoin(AlbumInfo, AlbumInfo.id == album_match.info_id)
-                    .outerjoin(track_match, track_match.id == Match.id)
-                    .outerjoin(TrackInfo, TrackInfo.id == track_match.info_id)
-                    .where(SessionStateInDb.id.in_(resolved_ids))
-                    .subquery()
+                    .label("rn"),
+                )
+                .select_from(CandidateStateInDb)
+                .join(
+                    TaskStateInDb,
+                    TaskStateInDb.id == CandidateStateInDb.task_id,
+                )
+                .join(
+                    SessionStateInDb,
+                    SessionStateInDb.id == TaskStateInDb.session_id,
+                )
+                .join(Match, Match.id == CandidateStateInDb.match_id)
+                .join(Distance, Distance.id == Match.distance_id)
+                # we need outer joins because of the polymorphism of match
+                .outerjoin(album_match, album_match.id == Match.id)
+                .outerjoin(AlbumInfo, AlbumInfo.id == album_match.info_id)
+                .outerjoin(track_match, track_match.id == Match.id)
+                .outerjoin(TrackInfo, TrackInfo.id == track_match.info_id)
+                .where(SessionStateInDb.id.in_(resolved_ids))
+                .subquery()
+            )
+
+            stmt = select(
+                best_candidate.c.session_id,
+                best_candidate.c.folder_hash,
+                best_candidate.c.duplicate_ids,
+                best_candidate.c.distance,
+                best_candidate.c.data_source,
+            ).where(best_candidate.c.rn == 1)
+            rows = session.execute(stmt).all()
+
+            rows_by_session = {row[0]: row[1:] for row in rows}
+            for session_id, folder_hash_org in zip(session_ids, folder_hashes):
+                if session_id is None or not (row := rows_by_session.get(session_id)):
+                    continue
+                folder_hash_sess, duplicate_ids, distance, data_source = row
+                dup_ids = (
+                    [int(dup_id) for dup_id in duplicate_ids.split(";")]
+                    if duplicate_ids
+                    else []
+                )
+                data[folder_hash_org] = MinimalSession(
+                    session_id=session_id,
+                    folder_hash=folder_hash_sess,
+                    best_candidate=MinimalBestCandidateInfo(
+                        duplicates=dup_ids,
+                        distance=distance,
+                        data_source=data_source,
+                    ),
                 )
 
-                stmt = select(
-                    best_candidate.c.session_id,
-                    best_candidate.c.folder_hash,
-                    best_candidate.c.duplicate_ids,
-                    best_candidate.c.distance,
-                    best_candidate.c.data_source,
-                ).where(best_candidate.c.rn == 1)
-                rows = db_session.execute(stmt).all()
+        return data
 
-                rows_by_session = {}
-                for (
-                    session_id,
-                    folder_hash,
-                    duplicate_ids,
-                    distance,
-                    data_source,
-                ) in rows:
-                    rows_by_session[session_id] = (
-                        folder_hash,
-                        duplicate_ids,
-                        distance,
-                        data_source,
-                    )
-
-                for session_id, folder_hash_org in zip(session_ids, folder_hashes):
-                    if session_id is None:
-                        continue
-                    row = rows_by_session.get(session_id)
-                    if row is None:
-                        continue
-                    folder_hash_sess, duplicate_ids, distance, data_source = row
-                    dup_ids = (
-                        [int(dup_id) for dup_id in duplicate_ids.split(";")]
-                        if duplicate_ids
-                        else []
-                    )
-                    data[folder_hash_org] = MinimalSession(
-                        session_id=session_id,
-                        folder_hash=folder_hash_sess,
-                        best_candidate=MinimalBestCandidateInfo(
-                            duplicates=dup_ids,
-                            distance=distance,
-                            data_source=data_source,
-                        ),
-                    )
-
-            return data
-
-    async def enqueue(self, params: dict[str, Any] = Body(...)):
-        """Start a new session or enqueue a job for an existing session.
-
-        You need to specify the folder of the album,
-        and it has to be a valid album folder.
-
-        # Params
-        - `kind` (str): The kind of the tag. See `invoker.EnqueueKind`.
-
-        """
-        folder_hashes, folder_paths = pop_folder_params(params)
-        kind = pop_query_param(params, "kind", str)
-        if not isinstance(kind, str):
+    async def enqueue(self, request: EnqueueRequest):
+        """Start a new session or enqueue a job for existing folders."""
+        kind = request.kind
+        if kind is None:
             raise InvalidUsageError(
                 "kind must be one of " + str(invoker.EnqueueKind.__members__)
             )
+        if len(request.folder_hashes) != len(request.folder_paths):
+            raise InvalidUsageError(
+                "folder_hashes and folder_paths must be of the same length"
+            )
 
-        extra_meta = pop_extra_meta(params, n_jobs=len(folder_hashes))
-
+        extra_meta = _extra_meta(request.job_frontend_refs, len(request.folder_hashes))
+        params = request.model_dump(
+            exclude={"kind", "folder_hashes", "folder_paths", "job_frontend_refs"}
+        )
         jobs: list[Job] = []
 
-        for hash, path, meta in zip(folder_hashes, folder_paths, extra_meta):
+        for hash, path, meta in zip(
+            request.folder_hashes, request.folder_paths, extra_meta
+        ):
             jobs.append(
                 await invoker.enqueue(
                     hash,
@@ -323,58 +285,41 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
             job_metas=[j.get_meta() for j in jobs],  # type: ignore
         )
 
-    async def add_candidates(
-        self, session: SessionDep, params: dict[str, Any] = Body(...)
-    ):
-        # awaits the invoker, so it stays async despite the sync session work.
-        """Search for new candidates.
-
-        Helper function which is pretty similar to enqueue. But only allows for a single
-        folder hash and path.
-        """
-        task_id = pop_query_param(params, "task_id", str)
-        session_id = pop_query_param(params, "session_id", str)
-
+    async def add_candidates(self, session: SessionDep, request: AddCandidatesRequest):
+        """Search for new candidates for one task or session."""
         folder_hash: str | None = None
         folder_path: str | None = None
-        with db_session_factory(session) as db_session:
-            # Get path, hash by task_id
-            if session_id is not None:
-                stmt_session = select(SessionStateInDb).where(
-                    SessionStateInDb.id == session_id
+        if request.session_id is not None:
+            session_indb = session.get(SessionStateInDb, request.session_id)
+            if session_indb is None:
+                raise InvalidUsageError(
+                    f"Session with session_id {request.session_id} not found",
                 )
-                session_indb = db_session.execute(stmt_session).scalar_one_or_none()
-                if session_indb is None:
-                    raise InvalidUsageError(
-                        f"Session with session_id {session_id} not found",
-                    )
+            folder_path = session_indb.folder.full_path
+            folder_hash = session_indb.folder.hash
 
-                folder_path = session_indb.folder.full_path
-                folder_hash = session_indb.folder.hash
-
-            if task_id is not None:
-                stmt_task = select(TaskStateInDb).where(TaskStateInDb.id == task_id)
-                task_indb = db_session.execute(stmt_task).scalar_one_or_none()
-                if task_indb is None:
-                    raise InvalidUsageError(
-                        f"Task with task_id {task_id} not found",
-                    )
-
-                folder_path = task_indb.session.folder.full_path
-                folder_hash = task_indb.session.folder.hash
+        if request.task_id is not None:
+            task_indb = session.get(TaskStateInDb, request.task_id)
+            if task_indb is None:
+                raise InvalidUsageError(
+                    f"Task with task_id {request.task_id} not found",
+                )
+            folder_path = task_indb.session.folder.full_path
+            folder_hash = task_indb.session.folder.hash
 
         if folder_hash is None or folder_path is None:
             raise InvalidUsageError(
                 "task_id or session_id must be provided",
             )
 
-        extra_meta = pop_extra_meta(params, n_jobs=1)
-
+        params = request.model_dump(
+            exclude={"task_id", "session_id", "job_frontend_refs"}
+        )
         job = await invoker.enqueue(
             folder_hash,
             folder_path,
             invoker.EnqueueKind.PREVIEW_ADD_CANDIDATES,
-            extra_meta=extra_meta[0],
+            extra_meta=_extra_meta(request.job_frontend_refs, 1)[0],
             **params,
         )
 
@@ -390,10 +335,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
         folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
         folder_paths: list[str] = Query(default=[], alias="folder_path"),
     ):
-        """Get the current import status for the given folder(s).
-
-        Without any params, returns the status of all folders.
-        """
+        """Get import status for the given folders, or all folders without params."""
 
         if len(folder_hashes) != len(folder_paths):
             raise InvalidUsageError(
@@ -405,10 +347,9 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
         if len(folder_hashes) == 0:
             stmt = select(FolderInDb).order_by(FolderInDb.created_at.desc())
-            with db_session_factory(session) as session:
-                folders = session.execute(stmt).scalars().all()
-                folder_hashes = [f.hash for f in folders]
-                folder_paths = [f.full_path for f in folders]
+            folders = session.execute(stmt).scalars().all()
+            folder_hashes = [f.hash for f in folders]
+            folder_paths = [f.full_path for f in folders]
 
         log.debug(f"Checking status for {len(folder_hashes)} folders")
 
@@ -451,45 +392,47 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
         return stats
 
 
+_PROGRESS_STATUS = {
+    Progress.NOT_STARTED: FolderStatus.NOT_STARTED,
+    Progress.DELETING: FolderStatus.DELETING,
+    Progress.DELETION_COMPLETED: FolderStatus.DELETED,
+    Progress.PREVIEW_COMPLETED: FolderStatus.PREVIEWED,
+    Progress.IMPORT_COMPLETED: FolderStatus.IMPORTED,
+}
+_JOB_STATUS = {
+    ("started", "import"): FolderStatus.IMPORTING,
+    ("started", "preview"): FolderStatus.PREVIEWING,
+    ("finished", "import"): FolderStatus.IMPORTED,
+    ("finished", "preview"): FolderStatus.PREVIEWED,
+}
+
+
 def _get_folder_status_from_db(
     hash: str,
     session: Session,
 ) -> tuple[FolderStatus, datetime | None, SerializedException | None]:
-    with db_session_factory(session) as db_session:
-        stmt_s = (
-            select(SessionStateInDb)
-            .where(SessionStateInDb.folder_hash == hash)
-            .order_by(SessionStateInDb.folder_revision.desc())
-        )
-        s_state_indb = db_session.execute(stmt_s).scalars().first()
-        if s_state_indb is None:
-            return FolderStatus.UNKNOWN, None, None
+    stmt_s = (
+        select(SessionStateInDb)
+        .where(SessionStateInDb.folder_hash == hash)
+        .order_by(SessionStateInDb.folder_revision.desc())
+    )
+    s_state_indb = session.execute(stmt_s).scalars().first()
+    if s_state_indb is None:
+        return FolderStatus.UNKNOWN, None, None
+
+    progress = s_state_indb.progress
+    status = _PROGRESS_STATUS.get(progress)
+    if status is None:
+        if progress < Progress.PREVIEW_COMPLETED:
+            status = FolderStatus.PREVIEWING
+        elif progress < Progress.IMPORT_COMPLETED:
+            status = FolderStatus.IMPORTING
         else:
-            # PS: This progress <-> state mapping feels inconsistent.
-            # There should be a better place for this.
             status = FolderStatus.UNKNOWN
-            if s_state_indb.progress == Progress.NOT_STARTED:
-                status = FolderStatus.NOT_STARTED
-            elif s_state_indb.progress == Progress.DELETING:
-                status = FolderStatus.DELETING
-            elif s_state_indb.progress == Progress.DELETION_COMPLETED:
-                status = FolderStatus.DELETED
-            elif s_state_indb.progress == Progress.PREVIEW_COMPLETED:
-                status = FolderStatus.PREVIEWED
-            elif s_state_indb.progress == Progress.IMPORT_COMPLETED:
-                status = FolderStatus.IMPORTED
-            elif s_state_indb.progress < Progress.PREVIEW_COMPLETED:
-                status = FolderStatus.PREVIEWING
-            elif s_state_indb.progress < Progress.IMPORT_COMPLETED:
-                status = FolderStatus.IMPORTING
 
-            if s_state_indb.exception is not None:
-                exc = s_state_indb.exception
-                status = FolderStatus.FAILED
-            else:
-                exc = None
-
-            return status, s_state_indb.updated_at, exc
+    if s_state_indb.exception is not None:
+        return FolderStatus.FAILED, s_state_indb.updated_at, s_state_indb.exception
+    return status, s_state_indb.updated_at, None
 
 
 def _get_folder_status_from_queues(
@@ -497,102 +440,62 @@ def _get_folder_status_from_queues(
 ) -> tuple[FolderStatus, datetime | None, SerializedException | None]:
     from beets_flask.redis import queues, redis_conn
 
-    # could not simply import queues from beets_flask.redis ?
-    # queues = [import_queue, preview_queue]
-
-    # hold a list of jobs, sorted by the queue/job status
-    q_kinds: dict[str, list[Job]] = {
-        "queued": [],
-        "scheduled": [],
-        "started": [],
-        "failed": [],
-        "finished": [],
-    }
-
-    for q in queues:
-        q_kinds["queued"].extend(_get_jobs(q, connection=redis_conn))
-        q_kinds["scheduled"].extend(
-            _get_jobs(q.scheduled_job_registry, connection=redis_conn)
-        )
-        q_kinds["started"].extend(
-            _get_jobs(q.started_job_registry, connection=redis_conn)
-        )
-        q_kinds["failed"].extend(
-            _get_jobs(q.failed_job_registry, connection=redis_conn)
-        )
-        q_kinds["finished"].extend(
-            _get_jobs(q.finished_job_registry, connection=redis_conn)
-        )
+    registries = (
+        ("queued", None),
+        ("scheduled", "scheduled_job_registry"),
+        ("started", "started_job_registry"),
+        ("failed", "failed_job_registry"),
+        ("finished", "finished_job_registry"),
+    )
+    q_kinds: dict[str, list[Job]] = {}
+    for kind, attr in registries:
+        q_kinds[kind] = []
+        for q in queues:
+            registry = q if attr is None else getattr(q, attr)
+            q_kinds[kind].extend(_get_jobs(registry, connection=redis_conn))
 
     # We always want the latest info, no matter from which queue.
     job_date = None
     status = FolderStatus.UNKNOWN
     exc = None
 
-    for kind in q_kinds.keys():
-        jobs = q_kinds[kind]
-
+    for kind, jobs in q_kinds.items():
         meta_job_date = _is_hash_in_jobs(hash, jobs)
         if meta_job_date is None:
-            # Hash not found
             continue
 
         meta, job, _job_date = meta_job_date
-        if job_date is None or _job_date > job_date:
-            job_date = _job_date
-        else:
-            # Job is not newer than from other queue
+        if job_date is not None and _job_date <= job_date:
             continue
+        job_date = _job_date
 
-        if kind in ["queued", "scheduled"]:
+        if kind in {"queued", "scheduled"}:
             status = FolderStatus.PENDING
         elif kind == "failed":
             status = FolderStatus.FAILED
-        elif kind == "started":
-            if "import" in meta["job_kind"]:
-                status = FolderStatus.IMPORTING
-            elif "preview" in meta["job_kind"]:
-                status = FolderStatus.PREVIEWING
-            else:
+        elif kind in {"started", "finished"}:
+            job_kind = meta.get("job_kind", "")
+            job_type = (
+                "import"
+                if "import" in job_kind
+                else "preview"
+                if "preview" in job_kind
+                else None
+            )
+            if job_type is None:
                 raise ValueError("Unknown job kind")
-        elif kind == "finished":
-            if "import" in meta["job_kind"]:
-                status = FolderStatus.IMPORTED
-            elif "preview" in meta["job_kind"]:
-                status = FolderStatus.PREVIEWED
-            else:
-                raise ValueError("Unknown job kind")
+            status = _JOB_STATUS[(kind, job_type)]
         else:
             status = FolderStatus.UNKNOWN
 
-        # Additional check the return value of the job for
-        # exception values
-
-        # log.debug(
-        #     f"Job details:\n"
-        #     + f"{job.enqueued_at=}\n"
-        #     + f"{job.started_at=}\n"
-        #     + f"{job.created_at=}\n"
-        #     + f"{job.ended_at=}\n"
-        #     + f"{job.enqueue_at_front=}"
-        # )
-
-        # We normally catch failed jobs early on but just
-        # in case we also check
-        res = job.latest_result()
-        if (
-            res is not None
-            and res.return_value is not None
-            # HACK: SerializedException contains a type and message attribute
-            and isinstance(res.return_value, dict)
-            and "type" in res.return_value
-            and "message" in res.return_value
-        ):
+        result = job.latest_result()
+        value = result.return_value if result is not None else None
+        if isinstance(value, dict) and {"type", "message"} <= value.keys():
             exc = SerializedException(
-                type=res.return_value["type"],
-                message=res.return_value["message"],
-                description=res.return_value.get("description"),
-                trace=res.return_value.get("trace"),
+                type=value["type"],
+                message=value["message"],
+                description=value.get("description"),
+                trace=value.get("trace"),
             )
             status = FolderStatus.FAILED
         else:
@@ -602,10 +505,11 @@ def _get_folder_status_from_queues(
 
 
 def _get_jobs(registry, connection):
-    jobs = Job.fetch_many(registry.get_job_ids(), connection=connection)
-    jobs = [j for j in jobs if j is not None]
-
-    return jobs
+    return [
+        j
+        for j in Job.fetch_many(registry.get_job_ids(), connection=connection)
+        if j is not None
+    ]
 
 
 def _is_hash_in_jobs(
@@ -613,18 +517,11 @@ def _is_hash_in_jobs(
 ) -> tuple[dict[str, str], Job, datetime] | None:
     for j in jobs:
         meta = j.get_meta(False)
-        if meta.get("folder_hash") == hash:
-            # jobs dont have an updated_at attribute.
-            job_dates = [
-                d
-                for d in [
-                    j.enqueued_at,  # at least this one should never be None.
-                    j.started_at,
-                    j.created_at,
-                    j.ended_at,
-                ]
-                if d is not None
-            ]
-
-            return meta, j, max(job_dates)
+        if meta.get("folder_hash") != hash:
+            continue
+        # Jobs do not have an updated_at attribute.
+        dates = [
+            d for d in (j.enqueued_at, j.started_at, j.created_at, j.ended_at) if d
+        ]
+        return meta, j, max(dates)
     return None

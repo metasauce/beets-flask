@@ -31,31 +31,20 @@ class LibraryStats(TypedDict):
     runtime: int  # seconds
 
 
-class QueriedLibraryStats(TypedDict):
-    items: int
-    albums: int
-    artists: int
-    genres: int
-    labels: int
-    lastItemAdded: int | None
-    lastItemModified: int | None
-    runtime: int
-
-
-def _query_library_stats() -> QueriedLibraryStats:
+def _query_library_stats(library_path: str) -> LibraryStats:
     """Query Beets and return detached scalar values from a worker thread."""
     # The request-scoped library is not passed across threads; Beets connections
     # are per-thread, so this worker owns and closes its library itself.
     lib = _open_library(get_config().beets_config)
     try:
         with lib.transaction() as tx:
-            album_stats = tx.query(
+            albums = tx.query(
                 "SELECT COUNT(*), COUNT(DISTINCT label), "
                 "COUNT(DISTINCT albumartist) FROM albums"
-            )
-            items_stats = tx.query(
+            )[0]
+            items = tx.query(
                 "SELECT COUNT(*), MAX(added), MAX(mtime), SUM(length) FROM items"
-            )
+            )[0]
             genre_rows = tx.query("""
                 SELECT DISTINCT TRIM(genres) AS genres
                 FROM albums
@@ -67,25 +56,20 @@ def _query_library_stats() -> QueriedLibraryStats:
                 for genre in row["genres"].split(BEETS_DB_MULTI_VALUE_DELIMITER)
                 if genre.strip()
             }
-
-            return {
-                "items": items_stats[0][0],
-                "albums": album_stats[0][0],
-                "artists": album_stats[0][2],
-                "genres": len(genres),
-                "labels": album_stats[0][1],
-                "lastItemAdded": (
-                    round(items_stats[0][1] * 1000)
-                    if items_stats[0][1] is not None
-                    else None
+            return LibraryStats(
+                libraryPath=library_path,
+                items=items[0],
+                albums=albums[0],
+                artists=albums[2],
+                genres=len(genres),
+                labels=albums[1],
+                size=None,
+                lastItemAdded=round(items[1] * 1000) if items[1] is not None else None,
+                lastItemModified=(
+                    round(items[2] * 1000) if items[2] is not None else None
                 ),
-                "lastItemModified": (
-                    round(items_stats[0][2] * 1000)
-                    if items_stats[0][2] is not None
-                    else None
-                ),
-                "runtime": items_stats[0][3] if items_stats[0][3] is not None else 0,
-            }
+                runtime=items[3] or 0,
+            )
     finally:
         lib._close()
 
@@ -94,27 +78,13 @@ def _query_library_stats() -> QueriedLibraryStats:
 async def stats():
     """Get library statistics."""
     config_dir = get_config().data.directory
-    library_stats = await run_in_threadpool(_query_library_stats)
+    library_stats = await run_in_threadpool(_query_library_stats, str(config_dir))
 
     # A response waits at most two seconds for the du walk. The walk keeps
     # running, so the next request can return the size.
     try:
         async with asyncio.timeout(2):
-            size = await dir_size(Path(config_dir))
+            library_stats["size"] = await dir_size(Path(config_dir))
     except TimeoutError:
-        size = None
-
-    ret: LibraryStats = {
-        "libraryPath": str(config_dir),
-        "items": library_stats["items"],
-        "albums": library_stats["albums"],
-        "artists": library_stats["artists"],
-        "genres": library_stats["genres"],
-        "labels": library_stats["labels"],
-        "size": size,
-        "lastItemAdded": library_stats["lastItemAdded"],
-        "lastItemModified": library_stats["lastItemModified"],
-        "runtime": library_stats["runtime"],
-    }
-
-    return ret
+        pass
+    return library_stats

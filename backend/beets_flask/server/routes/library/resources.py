@@ -12,6 +12,7 @@ import os
 from dataclasses import dataclass
 from typing import (
     TYPE_CHECKING,
+    Annotated,
     Any,
     Literal,
     NotRequired,
@@ -23,12 +24,11 @@ from beets import util as beets_util
 from beets.dbcore import Model, Query
 from beets.dbcore.sort import Sort
 from beets.library import Album, Item, Library, parse_query_string
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
 from beets_flask.config import get_config
 from beets_flask.logger import log
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
-from beets_flask.server.utility import pop_query_param
 
 from ..deps import LibraryDep
 
@@ -39,6 +39,39 @@ if TYPE_CHECKING:
 resource_router = APIRouter()
 
 
+@dataclass
+class PageQuery:
+    """Query parameters for the paginated library listings."""
+
+    cursor: str | None = None
+    order_by: str = "added"
+    order_dir: str = "DESC"
+    n_items: int = 50
+
+
+def _page_query(
+    request: Request,
+    cursor: str | None = None,
+    order_by: str = "added",
+    order_dir: str = "DESC",
+    n_items: int = 50,
+) -> PageQuery:
+    unexpected = set(request.query_params) - {
+        "cursor",
+        "order_by",
+        "order_dir",
+        "n_items",
+    }
+    if unexpected:
+        raise InvalidUsageError(
+            "Unexpected query parameters: " + ", ".join(sorted(unexpected))
+        )
+    return PageQuery(cursor, order_by, order_dir, n_items)
+
+
+PageDep = Annotated[PageQuery, Depends(_page_query)]
+
+
 def _page(
     request: Request,
     lib: Library,
@@ -46,40 +79,40 @@ def _page(
     model: type[Item] | type[Album],
     query: str,
     key: str,
+    page: PageQuery,
     table: Literal["albums", "items"] = "albums",
 ) -> dict[str, Any]:
     """Page through ``model`` matching ``query``, returning a page and a cursor."""
     log.debug(f"{key} query: {query}")
-    params = dict(request.query_params)
-
-    cursor = pop_query_param(params, "cursor", Cursor.from_string, None)
+    try:
+        cursor = Cursor.from_string(page.cursor) if page.cursor else None
+    except ValueError as exc:
+        raise InvalidUsageError(str(exc)) from exc
     if cursor is None:
         cursor = Cursor(
-            order_by_column=pop_query_param(params, "order_by", str, "added"),
-            order_by_direction=pop_query_param(params, "order_dir", str, "DESC"),
+            order_by_column=page.order_by,
+            order_by_direction=page.order_dir,
             last_order_by_value=None,
             last_id=None,
         )
-    n_items = pop_query_param(params, "n_items", int, 50)
-
-    if len(params) > 0:
-        raise InvalidUsageError("Unexpected query parameters: , ".join(params.keys()))
 
     paginated_query = PaginatedQuery(
         cursor=cursor,
         sub_query=parse_query_string(query, model),
-        n_items=n_items,
+        n_items=page.n_items,
         table=table,
     )
     entities = list(fetch(paginated_query, paginated_query))
 
     next_url: str | None = None
     total = paginated_query.total(lib)
-    if len(entities) == n_items and entities:
+    if len(entities) == page.n_items and entities:
         last = entities[-1]
         cursor.last_order_by_value = str(getattr(last, cursor.order_by_column, None))
         cursor.last_id = str(last.id)
-        next_url = f"{request.url.path}?cursor={cursor.to_string()}&n_items={n_items}"
+        next_url = (
+            f"{request.url.path}?cursor={cursor.to_string()}&n_items={page.n_items}"
+        )
 
     return {
         key: [_rep(entity, expand=False, minimal=True) for entity in entities],
@@ -118,8 +151,8 @@ def _resource_response(request: Request, entity: Item | Album) -> Any:
     """Serialize one resource, honouring the ``expand`` and ``minimal`` flags."""
     return _rep(
         entity,
-        expand=request.query_params.get("expand") is not None,
-        minimal=request.query_params.get("minimal") is not None,
+        request.query_params.get("expand") is not None,
+        request.query_params.get("minimal") is not None,
     )
 
 
@@ -191,9 +224,9 @@ def album_by_bf_id(
 
 @resource_router.get("/albums")
 @resource_router.get("/albums/{query:path}")
-def all_albums(request: Request, lib: LibraryDep, query: str = ""):
+def all_albums(request: Request, lib: LibraryDep, page: PageDep, query: str = ""):
     """Get all albums in the library, optionally filtered by a beets query."""
-    return _page(request, lib, lib.albums, Album, query, "albums")
+    return _page(request, lib, lib.albums, Album, query, "albums", page)
 
 
 # Artists are handled slightly differently, as they are not a beets model but can be
@@ -234,9 +267,9 @@ def item_patch(
 
 @resource_router.get("/items")
 @resource_router.get("/items/{query:path}")
-def all_items(request: Request, lib: LibraryDep, query: str = ""):
+def all_items(request: Request, lib: LibraryDep, page: PageDep, query: str = ""):
     """Get all items in the library, optionally filtered by a beets query."""
-    return _page(request, lib, lib.items, Item, query, "items", table="items")
+    return _page(request, lib, lib.items, Item, query, "items", page, table="items")
 
 
 # Items by artist are handled slightly differently, as they are not a beets
@@ -274,20 +307,16 @@ def update_entities[T: Item | Album](entities: Sequence[T], data: dict) -> Seque
 
 @dataclass
 class Cursor:
-    """Cursor for paginated queries.
-
-    Contains the datetime and id of the last item in the current page.
-    """
+    """Cursor for paginated queries."""
 
     order_by_column: str
     order_by_direction: str
-
     last_order_by_value: str | None
     last_id: str | None
 
     def to_string(self) -> str:
         """Convert the cursor to a string representation."""
-        s = (
+        return (
             json.dumps(
                 {
                     "c": self.order_by_column,
@@ -296,53 +325,40 @@ class Cursor:
                     "i": self.last_id,
                 }
             )
-            .encode("utf-8")
+            .encode()
             .hex()
         )
-        return s
 
     @staticmethod
     def from_string(s: str) -> Cursor:
         """Create a cursor from a string representation."""
-
         try:
             d = json.loads(bytes.fromhex(s).decode("utf-8"))
-            # TODO: Validate the structure of d
-            return Cursor(d["c"], d["d"], d.get("v", None), d.get("i", None))
-        except Exception:
-            raise ValueError(f"Invalid cursor string: {s}")
+            return Cursor(d["c"], d["d"], d.get("v"), d.get("i"))
+        except Exception as exc:
+            raise ValueError(f"Invalid cursor string: {s}") from exc
 
     def causes(self) -> tuple[str, Sequence[Any]]:
-        """Return a string representation of the cursor."""
+        """SQL predicate and values for keyset pagination."""
         if not self.last_order_by_value or not self.last_id:
-            # If no last value or id is set, we cannot use the cursor
             return "1=1", ()
-
-        if self.order_by_direction not in ["ASC", "DESC"]:
+        if self.order_by_direction not in {"ASC", "DESC"}:
             raise ValueError(
                 f"Invalid order_by_direction: {self.order_by_direction}. "
                 "Must be 'ASC' or 'DESC'."
             )
 
-        eq_sign = "<"
-        if self.order_by_direction == "ASC":
-            eq_sign = ">"
-
+        eq_sign = ">" if self.order_by_direction == "ASC" else "<"
         return (
             (
                 f"({self.order_by_column} {eq_sign} ?) OR "
                 f"({self.order_by_column} = ? AND id {eq_sign} ?)"
             ),
-            (
-                self.last_order_by_value,
-                self.last_order_by_value,
-                self.last_id,
-            ),
+            (self.last_order_by_value, self.last_order_by_value, self.last_id),
         )
 
     def order_by_clause(self) -> str:
         """Return the order by clause for the query."""
-
         return (
             f"{self.order_by_column} {self.order_by_direction}, "
             f"id {self.order_by_direction}"
@@ -373,40 +389,27 @@ class PaginatedQuery(Query, Sort):
         self._sub_query = sub_query
         self.table = table
 
+    def _sub_clause(self) -> tuple[str | None, Sequence[Any]]:
+        if self._sub_query:
+            return self._sub_query[0].clause()
+        return "1=1", ()
+
     def clause(self) -> tuple[str | None, Sequence[Any]]:
         """Return the SQL clause and values for the query."""
-
-        if self._sub_query:
-            # If there is a sub-query, use it to filter the results
-            cs, vs = self._sub_query[0].clause()
-        else:
-            cs = "1=1"  # No sub-query, match all
-            vs = ()
-
+        cs, vs = self._sub_clause()
         cc, cv = self.cursor.causes()
         return f"({cs}) AND ({cc})", list(vs) + list(cv)
 
     def order_clause(self) -> str:
-        """Order by added date and id descending."""
-        sub_sort = self._sub_query[1] if self._sub_query else None
-        cursor_order = self.cursor.order_by_clause()
-        if sub_sort:
-            return f"{cursor_order} LIMIT {self.n_items}"
-        return f"{cursor_order} LIMIT {self.n_items}"
+        """Order by the cursor column and id, limited to the page size."""
+        return f"{self.cursor.order_by_clause()} LIMIT {self.n_items}"
 
     def match(self, obj: Model) -> bool:  # type: ignore
-        return isinstance(obj, Item) or isinstance(obj, Album)
+        return isinstance(obj, (Item, Album))
 
     def total(self, lib: Library) -> int:
         """Return the total number of items in the query."""
-
-        if self._sub_query:
-            # If there is a sub-query, use it to filter the results
-            cs, vs = self._sub_query[0].clause()
-        else:
-            cs = "1=1"  # No sub-query, match all
-            vs = ()
-
+        cs, vs = self._sub_clause()
         with lib.transaction() as tx:
             count = tx.query(f"SELECT COUNT(*) FROM {self.table} WHERE {cs}", vs)[0][0]
         return count
@@ -492,12 +495,76 @@ class ItemSource(TypedDict):
 source_prefixes = ["mb", "spotify", "tidal", "discogs"]
 
 
+def _extract_sources(
+    entity: Item | Album,
+    keys: list[str],
+    primary: str,
+    optional: tuple[str, ...],
+    copy_mb_fields: bool = False,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Split plugin-prefixed fields into per-source dicts and leftover keys."""
+    sources: list[dict[str, Any]] = []
+    remaining = list(keys)
+    for prefix in source_prefixes:
+        prefixed = [k for k in remaining if k.startswith(f"{prefix}_")]
+        source_id, source_key = __get_id(entity, prefix, primary)
+        if not source_id:
+            continue
+        source: dict[str, Any] = {"source": prefix, f"{primary}_id": source_id}
+        id_keys = {source_key}
+        for field in optional:
+            value, key = __get_id(entity, prefix, field)
+            if value:
+                source[f"{field}_id"] = value
+            id_keys.add(key)
+        extras = {
+            __normalize_id_key(prefix, k): entity[k]
+            for k in prefixed
+            if k not in id_keys and not __is_empty(entity[k])
+        }
+        if extras:
+            source["extra"] = extras
+        sources.append(source)
+        remaining = [k for k in remaining if k not in prefixed]
+
+    mb_source = next((s for s in sources if s["source"] == "mb"), None)
+    if mb_source and len(sources) > 1:
+        for source in sources:
+            if (
+                source["source"] != "mb"
+                and source[f"{primary}_id"] == mb_source[f"{primary}_id"]
+            ):
+                if copy_mb_fields:
+                    for key, value in mb_source.items():
+                        source.setdefault(key, value)
+                sources = [s for s in sources if s["source"] != "mb"]
+                break
+    return sources, remaining
+
+
+def _serialize_entity(entity: Item | Album, keys: list[str]) -> dict[str, Any]:
+    """Copy non-empty entity fields into a JSON-friendly dict."""
+    out: dict[str, Any] = {}
+    name = entity.title if isinstance(entity, Item) else entity.album
+    for key in keys:
+        value = name if key == "name" else entity[key]
+        if key == "path":
+            value = beets_util.displayable_path(value)
+        if isinstance(value, bytes):
+            value = base64.b64encode(value).decode("ascii")
+        if __is_empty(value):
+            continue
+        if key == "added" and isinstance(entity, Album):
+            value = datetime.datetime.fromtimestamp(float(value))
+        out[key] = value
+    return out
+
+
 def _repr_item(item: Item | None, minimal=False) -> ItemResponse | ItemResponseMinimal:
     if not item:
         raise NotFoundError("Item not found")
 
-    out: dict[str, Any] = dict()
-
+    sources: list[Any] = []
     if minimal:
         keys = [
             "id",
@@ -510,97 +577,18 @@ def _repr_item(item: Item | None, minimal=False) -> ItemResponse | ItemResponseM
             "isrc",
         ]
     else:
-        # Use all keys, except filesize which would trigger disk io.
         keys = [k for k in item.keys(computed=True) if k != "filesize"] + ["name"]
+        sources, keys = _extract_sources(
+            item, keys, "track", ("album", "artist"), copy_mb_fields=True
+        )
 
-        # Check data source prefixes:
-        # plugins such as spotify, tidal, discogs add a prefix to the id,
-        # we want to split this prefix from the id and add them to a list of
-        # sources
-        sources: list[ItemSource] = list()
-        for prefix in source_prefixes:
-            f_keys = list(filter(lambda k: k.startswith(f"{prefix}_"), keys))
-
-            track_id, track_id_key = __get_id(item, prefix, "track")
-            if not track_id:
-                continue
-            source = ItemSource(source=prefix, track_id=track_id)
-
-            album_id, album_id_key = __get_id(item, prefix, "album")
-            if album_id:
-                source["album_id"] = album_id
-
-            artist_id, artist_id_key = __get_id(item, prefix, "artist")
-            if artist_id:
-                source["artist_id"] = artist_id
-
-            keys_extra = [
-                k
-                for k in f_keys
-                if k not in [track_id_key, album_id_key, artist_id_key]
-            ]
-            extras = {}
-            for k in keys_extra:
-                if __is_empty(item[k]):
-                    continue
-                extras[__normalize_id_key(prefix, k)] = item[k]
-
-            if len(extras) > 0:
-                source["extra"] = extras
-
-            sources.append(source)
-            keys = [k for k in keys if k not in f_keys]
-
-        # additionally the mb_id fields may be filled with the same id
-        # as the any other data source if mb is disabled, this is done
-        # by beets to allow easier lookup
-        mb_source = next(filter(lambda s: s["source"] == "mb", sources), None)
-        if mb_source and len(sources) > 1:
-            for source in sources:
-                if source["source"] == "mb":
-                    continue
-
-                if source["track_id"] == mb_source["track_id"]:
-                    # Update source with other unset mb fields
-                    # no idea why this happens but e.g. albumartist_id set for mb
-                    # but not for spotify even tho the mb_albumartistid is a spotify
-                    # id
-                    for k, v in mb_source.items():
-                        if k not in source:
-                            # Fixme: Typing is a bit cursed here
-                            source[k] = v  # type: ignore
-
-                    sources = list(filter(lambda s: s["source"] != "mb", sources))
-                    break
-
+    out = _serialize_entity(item, keys)
+    if not minimal:
         out["sources"] = sources
-
-    for key in keys:
-        if key == "name":
-            out[key] = item.title
-        else:
-            out[key] = item[key]
-
-        # Format path
-        if key == "path":
-            out[key] = beets_util.displayable_path(out[key])
-
-        # Decode bytes
-        b = out[key]
-        if isinstance(b, bytes):
-            out[key] = base64.b64encode(b).decode("ascii")
-
-        # Remove empty values
-        if __is_empty(out[key]):
-            del out[key]
-
-    # Get the size (in bytes) of the backing file. This is useful
-    # for the Tomahawk resolver API.
     try:
         out["size"] = os.path.getsize(beets_util.syspath(path=item.path))
     except OSError:
         out["size"] = 0
-
     return cast(ItemResponse | ItemResponseMinimal, out)
 
 
@@ -667,148 +655,54 @@ class AlbumSource(TypedDict):
 def _rep_album(
     album: Album, expand=False, minimal=False
 ) -> AlbumResponse | AlbumResponseMinimal:
-    """Get a flat -- i.e., JSON-ish -- representation of a beets Item/Album object.
-
-    For Albums, `expand` dictates whether tracks are
-    included.
-    """
-
-    out: dict[str, Any] = dict()
-
+    """Get a flat JSON-ish representation of a beets Album."""
+    sources: list[Any] = []
     if minimal:
         keys = ["id", "name", "albumartist", "year", "added"]
     else:
-        # Use all keys
         keys = [*list(album.keys()), "name"]
+        sources, keys = _extract_sources(album, keys, "album", ("artist",))
 
-        # Parse sources
-        out["sources"] = list()
-        for prefix in source_prefixes:
-            f_keys = list(filter(lambda k: k.startswith(f"{prefix}_"), keys))
-
-            album_id, album_id_key = __get_id(album, prefix, "album")
-            if not album_id:
-                continue
-            source = AlbumSource(source=prefix, album_id=album_id)
-
-            artist_id, artist_id_key = __get_id(album, prefix, "artist")
-            if artist_id:
-                source["artist_id"] = artist_id
-
-            keys_extra = [k for k in f_keys if k not in [album_id_key, artist_id_key]]
-            extras = {}
-            for k in keys_extra:
-                if __is_empty(album[k]):
-                    continue
-                extras[__normalize_id_key(prefix, k)] = album[k]
-
-            if len(extras) > 0:
-                source["extra"] = extras
-
-            out["sources"].append(source)
-            keys = [k for k in keys if k not in f_keys]
-
-        # The mb source might be duplicated in other sources, e.g. spotify,
-        # We delete the mb source if it is a duplicate of another source.
-        mb_source = next(filter(lambda s: s["source"] == "mb", out["sources"]), None)
-        if mb_source and len(out["sources"]) > 1:
-            for source in out["sources"]:
-                if source["source"] == "mb":
-                    continue
-
-                if source["album_id"] == mb_source["album_id"]:
-                    # delete mb source
-                    out["sources"] = list(
-                        filter(lambda s: s["source"] != "mb", out["sources"])
-                    )
-
-    for key in keys:
-        if key == "name":
-            out[key] = album.album
-        else:
-            out[key] = album[key]
-
-        # Format path
-        if key == "path":
-            out[key] = beets_util.displayable_path(out[key])
-
-        # Decode bytes
-        if isinstance(out[key], bytes):
-            out[key] = base64.b64encode(out[key]).decode("ascii")
-
-        # Remove empty values
-        if __is_empty(out[key]):
-            del out[key]
-
-        if key == "added":
-            # Convert to datetime
-            out[key] = datetime.datetime.fromtimestamp(out[key])
-
+    out = _serialize_entity(album, keys)
+    if not minimal:
+        out["sources"] = sources
     if expand:
         out["items"] = [_repr_item(item, minimal) for item in album.items()]
-
     return cast(AlbumResponse | AlbumResponseMinimal, out)
 
 
 def _rep(entity: Item | Album | None, expand=False, minimal=False):
-    """Get a flat -- i.e., JSON-ish -- representation of a beets Item/Album object.
-
-    For Albums, `expand` dictates whether tracks are
-    included.
-    """
-
+    """Get a flat JSON-ish representation of a beets Item/Album."""
     if not entity:
         raise NotFoundError("Entity not found")
-
     if isinstance(entity, Item):
         return _repr_item(entity, minimal)
-    elif isinstance(entity, Album):
+    if isinstance(entity, Album):
         return _rep_album(entity, expand, minimal)
-    else:
-        raise ValueError(f"Unknown entity type: {type(entity)}")
+    raise ValueError(f"Unknown entity type: {type(entity)}")
 
 
-def __is_empty(value: str | list[Any] | None, zero_empty: bool = True) -> bool:
-    """Check if empty value."""
-    if value is None:
-        return True
-    if value == "":
-        return True
-    if isinstance(value, str) and value.isspace():
-        return True
-    if isinstance(value, list) and len(value) == 0:
-        return True
-    if zero_empty and isinstance(value, int) and value == 0:
-        return True
-
-    return False
+def __is_empty(value: object, zero_empty: bool = True) -> bool:
+    """Check if a value should be omitted from a response."""
+    return (
+        value is None
+        or value == ""
+        or (isinstance(value, str) and value.isspace())
+        or (isinstance(value, list) and not value)
+        or (zero_empty and isinstance(value, int) and value == 0)
+    )
 
 
 def __get_id(
-    item: Item | Album,
-    source: str,
-    t: str,
+    item: Item | Album, source: str, kind: str
 ) -> tuple[str | None, str | None]:
-    """Get the id of a source.
-
-    Resolve inconsistencies in the beets library where the id is stored in
-    different fields.
-    """
-    s1 = item.get(f"{source}_{t}_id", None)
-    if s1:
-        return s1, f"{source}_{t}_id"
-
-    s2 = item.get(f"{source}_{t}id", None)
-    if s2:
-        return s2, f"{source}_{t}id"
-
+    """Find a source id in either of beets' id field spellings."""
+    for key in (f"{source}_{kind}_id", f"{source}_{kind}id"):
+        if value := item.get(key):
+            return value, key
     return None, None
 
 
-def __normalize_id_key(prefix: str, id: str):
-    """Normalize the id key.
-
-    Inserts an underscore before the "id" or "ids" suffix.
-    Also removes the prefix.
-    """
-    return id.replace("id", "_id").replace(prefix + "_", "")
+def __normalize_id_key(prefix: str, key: str) -> str:
+    """Normalize a plugin field name, dropping its prefix."""
+    return key.replace("id", "_id").replace(prefix + "_", "")

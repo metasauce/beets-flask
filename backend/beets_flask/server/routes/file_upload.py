@@ -83,13 +83,7 @@ def _get_filename_and_dir(
 
     filedir = unquote_plus(filedir)
     filedir = Path(filedir).expanduser().resolve()
-    is_valid_filepath = False
-    for inbox in get_inbox_folders():
-        if filedir.is_relative_to(inbox):
-            is_valid_filepath = True
-            break
-
-    if not is_valid_filepath:
+    if not any(filedir.is_relative_to(inbox) for inbox in get_inbox_folders()):
         log.error(f"Invalid target path {filedir}, must be within an inbox.")
         raise InvalidUsageError("Invalid target path, must be within an inbox.")
 

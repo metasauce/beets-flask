@@ -16,10 +16,6 @@ def get_queue_status():
         dict: A dictionary containing the status of each job queue.
 
     """
-    # for q in queues:
-    #     clean_registries(q)
-    #     clean_worker_registry(q)
-
     ret_dict = {}
     for q in queues:
         ret_dict[q.name] = {

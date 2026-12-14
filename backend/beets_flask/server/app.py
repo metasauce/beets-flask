@@ -28,12 +28,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app(config: str | ServerConfig | None = None):
-    """Build the FastAPI application and wrap it with the Socket.IO ASGI app.
-
-    Configuration lives on ``app.state`` and the database engine is tied to the
-    application lifetime; Socket.IO wraps the result so a single ASGI server can
-    serve both protocols.
-    """
+    """Build the FastAPI app and wrap it with the Socket.IO ASGI app."""
     config = config or os.getenv("BEETSFLASK_ENV", None)
     config = init_server_config(config)
     app = FastAPI(
@@ -55,6 +50,4 @@ def create_app(config: str | ServerConfig | None = None):
     register_socketio()
 
     log.debug("FastAPI app created!")
-    # Keep Socket.IO's established protocol and mount it outside FastAPI so the
-    # same ASGI server can dispatch both Socket.IO traffic and HTTP routes.
     return socketio.ASGIApp(sio, other_asgi_app=app, socketio_path="/socket.io")

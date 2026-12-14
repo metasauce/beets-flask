@@ -48,21 +48,10 @@ def get_raw():
 
 @config_router.post("/refresh")
 def refresh():
-    """Refresh the config object.
-
-    Mainly for debug purposes as it only refresh the config for
-    the main thread.
-
-    ```
-    curl -X POST http://localhost:5001/api_v1/config/refresh
-    ```
-    """
-    from beets_flask.config import get_config
-
-    config = get_config()
-    config.reload()
+    """Reload the config for the main thread (debug helper)."""
+    get_config().reload()
     return {"status": "ok"}
 
 
 def _raw_config(path: Path) -> dict:
-    return {"path": path, "content": Path(path).read_text()}
+    return {"path": path, "content": path.read_text()}

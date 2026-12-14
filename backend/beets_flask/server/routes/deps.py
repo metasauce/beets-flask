@@ -15,12 +15,7 @@ from beets_flask.database import db_session_factory
 
 
 def get_library() -> Iterator[Library]:
-    """Open the beets library for the duration of one request.
-
-    FastAPI caches the resolved value, so every handler in the request shares one
-    library. Beets keeps a SQLite connection per thread and opens none of them
-    eagerly, so the connections are closed explicitly instead of waiting for GC.
-    """
+    """Open the beets library once per request and close its thread-local DB."""
     lib = _open_library(get_config().beets_config)
     try:
         yield lib
@@ -29,10 +24,7 @@ def get_library() -> Iterator[Library]:
 
 
 def get_session() -> Iterator[Session]:
-    """Yield a database session for the duration of one request.
-
-    The session commits when the handler returns and rolls back if it raises.
-    """
+    """Yield a database session that commits on return and rolls back on error."""
     with db_session_factory() as session:
         yield session
 

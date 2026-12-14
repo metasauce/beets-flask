@@ -1,5 +1,6 @@
 import os
 from io import BytesIO
+from pathlib import Path
 from typing import cast
 from urllib.parse import urlencode, urlsplit
 
@@ -33,29 +34,14 @@ SIZE_PRESETS = {
 }
 
 
-def parse_size(size_key: str) -> tuple[int, int] | None:
-    """Return dimensions for a preset, or ``None`` for the original image.
-
-    Raises:
-        KeyError: If ``size_key`` is not a supported preset.
-
-    """
-    preset = SIZE_PRESETS.get(size_key)
-    if preset is None and size_key != "original":
-        raise KeyError(f"Unknown size preset '{size_key}'")
-    return preset
-
-
 def parse_art_params(index: int, size_key: str) -> tuple[int, tuple[int, int] | None]:
     """Resolve the requested artwork index and thumbnail size."""
-    try:
-        size = parse_size(size_key)
-    except KeyError:
+    if size_key not in SIZE_PRESETS:
         raise InvalidUsageError(
-            "Invalid size key "
-            f"'{size_key}' provided. Supported keys: {', '.join(SIZE_PRESETS.keys())}"
+            f"Invalid size key '{size_key}' provided. "
+            f"Supported keys: {', '.join(SIZE_PRESETS)}"
         )
-    return index, size
+    return index, SIZE_PRESETS[size_key]
 
 
 def get_image_data_from_file(filepath: str, index: int = 0) -> BytesIO:
@@ -142,7 +128,7 @@ def album_art(
                 "Album art file "
                 f"'{art_path}' does not exist for album beets_id:'{album_id}'."
             )
-        return send_image(BytesIO(open(art_path, "rb").read()), dims)
+        return send_image(BytesIO(Path(art_path).read_bytes()), dims)
 
     items = album.items()
     if not items:

@@ -1,9 +1,4 @@
-"""Fetch art via ids.
-
-Allows fetching of art via different ids. Remote release URLs are
-resolved through art source extensions (see `beets_flask.extensions`),
-and the resulting artwork is served (or proxied) as image bytes.
-"""
+"""Resolve external release URLs through art sources and serve image bytes."""
 
 from __future__ import annotations
 
@@ -76,11 +71,7 @@ async def resolve_art(url: str, session: aiohttp.ClientSession) -> ArtResult | N
 async def fetch_image(
     session: aiohttp.ClientSession, urls: list[str]
 ) -> tuple[bytes, str] | None:
-    """Download and return the first fetchable image from `urls`.
-
-    Returns a (data, content_type) tuple, or None if none of the URLs
-    yields an image.
-    """
+    """Return the first fetchable image from `urls`, if any."""
     for candidate in urls:
         if not candidate.startswith(("http://", "https://")):
             continue

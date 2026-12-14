@@ -19,12 +19,7 @@ from .monitor import monitor_router
 
 
 def register_routes(app: FastAPI) -> None:
-    """Mount the API at ``/api_v1`` and serve the built frontend.
-
-    The API is a sub-app rather than a set of routers on ``app``. Sharing a
-    router with the SPA catch-all stops Starlette from applying
-    ``redirect_slashes`` and turns API method misses into 405s from the catch-all.
-    """
+    """Mount the API at ``/api_v1`` as a sub-app and serve the built frontend."""
     api = FastAPI(
         default_response_class=JSONResponse,
         docs_url=None,
@@ -47,8 +42,6 @@ def register_routes(app: FastAPI) -> None:
     register_state_models(api)
     app.mount("/api_v1", api)
 
-    # Hashed build output is served straight from disk; the SPA fallback in
-    # frontend_router only sees what this mount does not match.
     assets = Path(app.state.config["FRONTEND_DIST_DIR"]) / "assets"
     if assets.is_dir():
         app.mount("/assets", StaticFiles(directory=assets), name="assets")

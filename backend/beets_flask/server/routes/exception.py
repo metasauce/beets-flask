@@ -24,10 +24,7 @@ def _serialized(
     description: str | None = None,
     trace: str | None = None,
 ) -> JSONResponse:
-    """Render an exception in the shape the frontend parses.
-
-    ``description`` falls back to the exception's docstring.
-    """
+    """Render an exception in the wire format, using its docstring as description."""
     payload = SerializedException(
         type=type(error).__name__,
         message=str(error),
@@ -42,30 +39,26 @@ def register_exception_handlers(app: FastAPI) -> None:
     """Install the handlers on ``app``."""
 
     @app.exception_handler(ApiError)
-    async def handle_api_error(request: Request, exc: ApiError) -> Response:
+    async def handle_api_error(_: Request, exc: ApiError) -> Response:
         return _serialized(exc, exc.status_code)
 
     @app.exception_handler(ConfigError)
-    async def handle_config_error(request: Request, exc: ConfigError) -> Response:
+    async def handle_config_error(_: Request, exc: ConfigError) -> Response:
         log.error(f"Configuration Error: {exc}")
         return _serialized(exc, status.HTTP_400_BAD_REQUEST)
 
     @app.exception_handler(NotImplementedError)
-    async def handle_not_implemented(
-        request: Request, exc: NotImplementedError
-    ) -> Response:
+    async def handle_not_implemented(_: Request, exc: NotImplementedError) -> Response:
         return _serialized(
             exc, status.HTTP_501_NOT_IMPLEMENTED, "This feature is not implemented yet"
         )
 
     @app.exception_handler(FileNotFoundError)
-    async def handle_file_not_found(
-        request: Request, exc: FileNotFoundError
-    ) -> Response:
+    async def handle_file_not_found(_: Request, exc: FileNotFoundError) -> Response:
         return _serialized(exc, status.HTTP_404_NOT_FOUND, "This file was not found")
 
     @app.exception_handler(HTTPException)
-    async def handle_http_exception(request: Request, exc: HTTPException) -> Response:
+    async def handle_http_exception(_: Request, exc: HTTPException) -> Response:
         """Normalize Starlette's status/detail pair into the wire format."""
         description = str(exc.detail)
         default_descriptions = {
@@ -79,7 +72,8 @@ def register_exception_handlers(app: FastAPI) -> None:
             ),
             405: "The method is not allowed for the requested URL.",
         }
-        if description == HTTPStatus(exc.status_code).phrase:
+        phrase = HTTPStatus(exc.status_code).phrase
+        if description == phrase:
             description = default_descriptions.get(exc.status_code, description)
 
         error_type = {
@@ -92,8 +86,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             SerializedException(
                 type=error_type,
-                message=f"{exc.status_code} {HTTPStatus(exc.status_code).phrase}: "
-                f"{description}",
+                message=f"{exc.status_code} {phrase}: {description}",
                 description=description,
             ),
             status_code=exc.status_code,
@@ -102,7 +95,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(
-        request: Request, exc: RequestValidationError
+        _: Request, exc: RequestValidationError
     ) -> Response:
         """Replace FastAPI's ``{"detail": [...]}``, which ``APIError`` cannot read."""
         problems = "; ".join(
@@ -120,7 +113,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(Exception)
-    async def handle_generic_error(request: Request, exc: Exception) -> Response:
+    async def handle_generic_error(_: Request, exc: Exception) -> Response:
         log.exception(f"Unhandled exception: {exc}")
         return _serialized(
             exc,

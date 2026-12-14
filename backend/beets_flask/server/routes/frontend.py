@@ -37,6 +37,4 @@ def _index(request: Request) -> FileResponse:
 
 
 def _serve(path: Path) -> FileResponse:
-    response = FileResponse(path)
-    response.headers["Cache-Control"] = "no-cache"
-    return response
+    return FileResponse(path, headers={"Cache-Control": "no-cache"})

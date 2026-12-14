@@ -4,7 +4,7 @@ import asyncio
 import os
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from cachetools import Cache
 from fastapi import APIRouter, Body, status
@@ -12,7 +12,6 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.responses import PlainTextResponse
 
-from beets_flask.database import db_session_factory
 from beets_flask.database.models.states import FolderInDb, SessionStateInDb
 from beets_flask.dir_size import dir_files, dir_size
 from beets_flask.disk import (
@@ -25,9 +24,6 @@ from beets_flask.importer.progress import Progress
 from beets_flask.logger import log
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
 from beets_flask.server.routes.deps import SessionDep
-from beets_flask.server.utility import (
-    pop_folder_params,
-)
 from beets_flask.server.websocket.status import (
     trigger_clear_cache,
 )
@@ -45,32 +41,16 @@ inbox_router = APIRouter(prefix="/inbox")
 @inbox_router.get("/tree")
 def get_tree():
     """Get all paths inside the inbox folder(s)."""
-
-    inbox_folders = get_inbox_folders()
-
-    # Create dict representation of inbox folders
-    folders: list[Folder] = []
-    for folder in inbox_folders:
-        folders.append(path_to_folder(folder, subdirs=False))
-
-    return folders
+    return [path_to_folder(folder, subdirs=False) for folder in get_inbox_folders()]
 
 
 @inbox_router.post("/folder")
-def get_folder(session: SessionDep, params: dict[str, Any] = Body(...)):
-    """Get the folder structure for a given inbox folder.
-
-    Parameters
-    ----------
-    session : Session
-        Database session of this request.
-    params : dict[str, Any]
-        Request body with ``folder_paths`` and ``folder_hashes`` for the folders
-        to describe.
-
-    """
-    folder_hashes, folder_paths = pop_folder_params(params, allow_mismatch=True)
-
+def get_folder(
+    session: SessionDep,
+    folder_hashes: list[str] = Body(default=[]),
+    folder_paths: list[Path] = Body(default=[]),
+):
+    """Get the folder structure for one inbox folder given its hash or path."""
     if len(folder_paths) != 1 and len(folder_hashes) != 1:
         raise InvalidUsageError(
             "Only one folder path or hash must be provided. "
@@ -100,11 +80,10 @@ def get_folder(session: SessionDep, params: dict[str, Any] = Body(...)):
                 break
 
         if folder is None:
-            with db_session_factory(session) as session:
-                stmt = select(FolderInDb).where(FolderInDb.id == folder_hash)
-                f_in_db = session.execute(stmt).scalars().first()
-                if f_in_db is not None:
-                    folder = f_in_db.to_live_folder()
+            stmt = select(FolderInDb).where(FolderInDb.id == folder_hash)
+            f_in_db = session.execute(stmt).scalars().first()
+            if f_in_db is not None:
+                folder = f_in_db.to_live_folder()
 
     # If a path is provided, and we did not find the folder via hash,
     # try to create folder or get it from db
@@ -119,16 +98,15 @@ def get_folder(session: SessionDep, params: dict[str, Any] = Body(...)):
             folder = _folder
         except FileNotFoundError:
             # Try to lookup in db, maybe folder doesn't exist anymore?
-            with db_session_factory(session) as session:
-                stmt = (
-                    select(FolderInDb)
-                    .where(FolderInDb.full_path == str(folder_path))
-                    .order_by(FolderInDb.updated_at.desc())
-                )
+            stmt = (
+                select(FolderInDb)
+                .where(FolderInDb.full_path == str(folder_path))
+                .order_by(FolderInDb.updated_at.desc())
+            )
 
-                f_in_db = session.execute(stmt).scalars().first()
-                if f_in_db is not None:
-                    folder = f_in_db.to_live_folder()
+            f_in_db = session.execute(stmt).scalars().first()
+            if f_in_db is not None:
+                folder = f_in_db.to_live_folder()
 
     # If we still don't have a folder, raise an error
     if folder is None:
@@ -148,31 +126,24 @@ async def refresh_cache():
 
 
 @inbox_router.delete("/delete")
-async def delete(params: dict[str, Any] = Body(...)):
-    """Remove all folders provided in the request body via folder_paths.
-
-    Parameters
-    ----------
-    params : dict[str, Any]
-        Request body with ``folder_paths`` and ``folder_hashes`` of the folders
-        to remove.
-
-    """
-    folder_hashes, folder_paths = pop_folder_params(params, allow_empty=False)
+async def delete(
+    folder_hashes: list[str] = Body(default=[]),
+    folder_paths: list[Path] = Body(default=[]),
+):
+    """Remove all folders provided in the request body via folder_paths."""
+    if len(folder_hashes) != len(folder_paths):
+        raise InvalidUsageError(
+            "folder_hashes and folder_paths must be of the same length"
+        )
+    if not folder_hashes and not folder_paths:
+        raise InvalidUsageError("folder_hashes and folder_paths cannot be empty")
     log.debug(f"Deleting folders: {folder_paths=}, {folder_hashes=}")
 
-    # Deduplicate based on both path and hash (order-preserving)
-    seen: set[tuple[Path, str]] = set()
-    folder_paths_and_hashes = []
-    for path, hash in zip(folder_paths, folder_hashes):
-        if (path, hash) not in seen:
-            seen.add((path, hash))
-            folder_paths_and_hashes.append((path, hash))
-
-    # Sort by length of the path (longest first, to delete the most nested
-    # folders first)
+    # Deduplicate, then delete the most nested folders first.
     folder_paths_and_hashes = sorted(
-        folder_paths_and_hashes, key=lambda x: len(x[0].parts), reverse=True
+        dict.fromkeys(zip(folder_paths, folder_hashes)),
+        key=lambda pair: len(pair[0].parts),
+        reverse=True,
     )
 
     # Check that all hashes are (still) valid
@@ -194,12 +165,8 @@ async def delete(params: dict[str, Any] = Body(...)):
     for f in folders:
         if isinstance(f, Archive):
             os.remove(f.full_path)
-        elif isinstance(f, Folder):
-            shutil.rmtree(f.full_path)
         else:
-            raise InvalidUsageError(
-                f"Cannot delete object of type {type(f)} at {f.full_path}"
-            )
+            shutil.rmtree(f.full_path)
 
     # Clear the cache for the deleted folders
     await trigger_clear_cache()
@@ -233,61 +200,41 @@ class InboxStats(TypedDict):
 
 @inbox_router.get("/stats")
 async def stats_for_all(session: SessionDep):
-    """Get the stats for all inbox folders.
-
-    Parameters
-    ----------
-    session : Session
-        Database session of this request.
-
-    """
+    """Get the stats for all inbox folders."""
     folders = get_inbox_folders()
-    stats = await asyncio.gather(*(compute_stats(f, session) for f in folders))
-    return stats
+    return await asyncio.gather(*(compute_stats(f, session) for f in folders))
 
 
-async def compute_stats(folder: str, session: Session):
-    """Compute the stats for the inbox folder.
-
-    # Path parameters
-    folder: str (optional) - The folder to compute stats for
-
-    """
+async def compute_stats(folder: str, session: Session) -> InboxStats:
+    """Compute the stats for one inbox folder."""
     inbox = get_inbox_for_path(folder)
     if inbox is None:
         raise NotFoundError(f"Inbox folder `{folder} not found.")
 
     p = Path(folder)
-
-    # Compute session stats
-    with db_session_factory(session) as session:
-        stmt = (
-            select(func.count())
-            .select_from(SessionStateInDb)
-            .join(FolderInDb)
-            .where(FolderInDb.full_path.like(f"{folder}%"))
-            .where(SessionStateInDb.progress >= Progress.PREVIEW_COMPLETED)
-        )
-        n_tagged = session.execute(stmt).scalar_one()
-
-        stmt = (
-            select(func.count())
-            .select_from(SessionStateInDb)
-            .join(FolderInDb)
-            .where(FolderInDb.full_path.like(f"{folder}%"))
-            .where(SessionStateInDb.progress == Progress.IMPORT_COMPLETED)
-        )
-        n_imported = session.execute(stmt).scalar_one()
-
-        # last created session
-        stmt = (
+    base = (
+        select(func.count())
+        .select_from(SessionStateInDb)
+        .join(FolderInDb)
+        .where(FolderInDb.full_path.like(f"{folder}%"))
+    )
+    n_tagged = session.execute(
+        base.where(SessionStateInDb.progress >= Progress.PREVIEW_COMPLETED)
+    ).scalar_one()
+    n_imported = session.execute(
+        base.where(SessionStateInDb.progress == Progress.IMPORT_COMPLETED)
+    ).scalar_one()
+    last_created = (
+        session.execute(
             select(SessionStateInDb.created_at)
             .join(FolderInDb)
             .where(FolderInDb.full_path.like(f"{folder}%"))
             .order_by(SessionStateInDb.created_at.desc())
             .limit(1)
         )
-        last_created = session.execute(stmt).scalars().first()
+        .scalars()
+        .first()
+    )
 
     # A response waits at most two seconds for the du walk. The walk keeps
     # running, so the next request can return the size.
@@ -297,14 +244,12 @@ async def compute_stats(folder: str, session: Session):
     except TimeoutError:
         size = None
 
-    ret_map: InboxStats = {
-        "name": inbox.name,
-        "path": inbox.path,
-        "nFiles": dir_files(p),
-        "size": size,
-        "tagged_via_gui": n_tagged,
-        "imported_via_gui": n_imported,
-        "last_created": last_created,
-    }
-
-    return ret_map
+    return InboxStats(
+        name=inbox.name,
+        path=inbox.path,
+        nFiles=dir_files(p),
+        size=size,
+        tagged_via_gui=n_tagged,
+        imported_via_gui=n_imported,
+        last_created=last_created,
+    )
