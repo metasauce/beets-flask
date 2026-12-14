@@ -10,7 +10,6 @@ to be brittle and difficult to maintain. This migration implements a more refine
 database schema for matches.
 """
 
-from __future__ import annotations
 from collections.abc import Sequence
 import importlib.util
 import io

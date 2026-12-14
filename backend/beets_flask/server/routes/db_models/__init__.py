@@ -1,15 +1,10 @@
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
+lazy from fastapi import FastAPI
 
 from beets_flask.database.models.states import CandidateStateInDb, TaskStateInDb
 
 from .base import ModelAPIRouter
 from .folder import FolderAPIRouter
 from .session import SessionAPIRouter
-
-if TYPE_CHECKING:
-    from fastapi import FastAPI
 
 
 def register_state_models(app: FastAPI) -> None:

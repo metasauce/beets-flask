@@ -1,16 +1,12 @@
-from __future__ import annotations
-
 import os
-from typing import TYPE_CHECKING, cast
+from typing import cast
+lazy from collections.abc import Callable
 
 import socketio
 from eyconf.validation import ConfigurationError, MultiConfigurationError
 
 from beets_flask.config import get_config
 from beets_flask.logger import log
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 old_on = socketio.AsyncServer.on
 
@@ -54,7 +50,7 @@ def register_socketio() -> None:
     terminal_enabled = True
     try:
         terminal_enabled = get_config().data.gui.terminal.enabled
-    except (MultiConfigurationError, ConfigurationError):
+    except MultiConfigurationError, ConfigurationError:
         # We don't want to let the exception propagate here as it won't
         # reach the frontend.
         # We call the get_config function later in a route, which will

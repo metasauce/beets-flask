@@ -17,7 +17,6 @@ our own classes (like BeetsItemType) which we will need to make copies of once w
 change them.
 """
 
-from __future__ import annotations
 import base64
 from collections.abc import Sequence
 from datetime import datetime

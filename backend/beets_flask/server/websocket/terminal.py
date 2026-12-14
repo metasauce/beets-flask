@@ -21,8 +21,6 @@ https://stackoverflow.com/questions/44447473/how-to-make-xterm-js-accept-input
 
 """
 
-from __future__ import annotations
-
 import asyncio
 
 import libtmux

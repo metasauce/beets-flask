@@ -4,13 +4,12 @@ Status updates are mainly send after a successful import or when
 a preview is finished.
 """
 
-from __future__ import annotations
-
 import json as std_json
 from dataclasses import dataclass
 from functools import wraps
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Concatenate, Literal, ParamSpec, TypeVar
+from typing import Concatenate, Literal, ParamSpec, TypeVar
+lazy from collections.abc import Awaitable, Callable
 
 import socketio
 
@@ -25,14 +24,10 @@ from beets_flask.server.exceptions import (
     to_serialized_exception,
 )
 from beets_flask.server.responses import JSONEncoder
+lazy from beets_flask.invoker.job import JobMeta
 
 from . import sio
 from .errors import sio_catch_exception
-
-if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
-
-    from beets_flask.invoker.job import JobMeta
 
 
 @dataclass

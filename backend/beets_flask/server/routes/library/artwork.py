@@ -5,11 +5,11 @@ from typing import cast
 from urllib.parse import urlencode, urlsplit
 
 from beets import util as beets_util
-from beets.library import Library
 from fastapi import APIRouter, Query, Request, status
 from mediafile import Image, MediaFile  # comes with the beets install
 from PIL import Image as PILImage
 from starlette.responses import RedirectResponse, Response
+lazy from beets.library import Library
 
 from beets_flask.logger import log
 from beets_flask.server.exceptions import (
@@ -18,7 +18,7 @@ from beets_flask.server.exceptions import (
     NotFoundError,
 )
 
-from ..deps import LibraryDep
+lazy from ..deps import LibraryDep
 
 __all__ = ["artwork_router"]
 

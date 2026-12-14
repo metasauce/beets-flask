@@ -1,8 +1,6 @@
-from __future__ import annotations
-
 from datetime import datetime, timedelta
-from pathlib import Path
 from typing import TypedDict
+lazy from pathlib import Path
 
 from fastapi import Query, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -35,8 +33,8 @@ from beets_flask.server.exceptions import (
     NotFoundError,
     SerializedException,
 )
-from beets_flask.server.routes.deps import DBSessionDep
 from beets_flask.server.websocket.status import FolderStatusUpdate, JobStatusUpdate
+lazy from beets_flask.server.routes.deps import DBSessionDep
 
 from .base import ModelAPIRouter
 
@@ -376,7 +374,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
             if job_date is not None:
                 job_date = job_date.replace(tzinfo=None)
 
-            status = FolderStatus.UNKNOWN
+            folder_status = FolderStatus.UNKNOWN
             exc = None
             if db_date is None and job_date is None:
                 pass
@@ -386,15 +384,17 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
                 # Sometimes, the job_date might be some .7secs after db_date and would
                 # get favoured, so we added a second of leeway.
                 log.debug(f"Using status from DB: {db_date} >= {job_date}")
-                status = db_status
+                folder_status = db_status
                 exc = db_exc
             else:
                 log.debug(f"Using status from job queue : {db_date} < {job_date}")
-                status = job_status
+                folder_status = job_status
                 exc = job_exc
 
             stats.append(
-                FolderStatusUpdate(path=str(path), hash=hash, status=status, exc=exc)
+                FolderStatusUpdate(
+                    path=str(path), hash=hash, status=folder_status, exc=exc
+                )
             )
 
         return stats

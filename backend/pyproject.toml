@@ -6,7 +6,7 @@ authors = [
     { name = "F. Paul Spitzner", email = "paul.spitzner@gmail.com" },
     { name = "Sebastian B. Mohr", email = "sebastian@mohrenclan.de" },
 ]
-requires-python = "==3.12.*"
+requires-python = "==3.15.*"
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Web Environment",
@@ -97,10 +97,9 @@ include = [
     "beets_flask/**/*.py",
     "tests/**/*.py",
 ]
-target-version = "py312"
+target-version = "py315"
 
 [tool.ruff.lint]
-future-annotations = true
 select = [
     "E",   # pycodestyle
     "F",   # pyflakes
@@ -123,19 +122,13 @@ ignore = [
     # Incompatible with D211/D212, which we enforce instead:
     "D203", # blank line before class docstring (use D211: none)
     "D213", # summary on second line (use D212: first line)
-    "TC006", # no need to quote 'cast's since we use 'from __future__ import annotations'
+    "TC006", # prefer real type objects over string forward refs in cast()
 ]
 fixable = ["ALL"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**/*" = ["D"]
 "**/alembic/**/*" = ["D", "I"]
-# SQLAlchemy resolves Mapped[...] annotations at runtime, so these imports
-# must stay outside TYPE_CHECKING blocks.
-"**/beets_flask/database/models/*" = ["TC001", "TC002", "TC003"]
-# FastAPI resolves handler and dependency annotations at runtime to build the
-# dependency graph, so these imports must stay outside TYPE_CHECKING blocks.
-"**/beets_flask/server/routes/**" = ["TC001", "TC002", "TC003"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["beets_flask", "tests"]

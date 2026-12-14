@@ -5,8 +5,6 @@ outlives a request timeout, and a cache that can be invalidated. Each test below
 covers one of them.
 """
 
-from __future__ import annotations
-
 import asyncio
 import time
 from dataclasses import dataclass

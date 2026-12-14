@@ -1,16 +1,11 @@
-from __future__ import annotations
-
 import os
 from abc import ABC
 from functools import cached_property
-from typing import TYPE_CHECKING
 
 import pytest
 
 from beets_flask.config import get_config
-
-if TYPE_CHECKING:
-    from beets_flask.importer.types import BeetsLibrary
+lazy from beets_flask.importer.types import BeetsLibrary
 
 
 class IsolatedDBMixin(ABC):

@@ -1,10 +1,11 @@
 """Integration tests for the custom `/api_v1/session/minimal` endpoint."""
 
-from __future__ import annotations
-
-from typing import TYPE_CHECKING, TypedDict
+from typing import TypedDict
+lazy from pathlib import Path
 
 import pytest
+lazy from httpx import AsyncClient, Response
+lazy from sqlalchemy.orm import Session
 
 from beets_flask.database.models.match import AlbumInfo, AlbumMatch, Distance
 from beets_flask.database.models.states import (
@@ -14,12 +15,6 @@ from beets_flask.database.models.states import (
     TaskStateInDb,
 )
 from tests.mixins.database import IsolatedDBMixin
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    from httpx import AsyncClient, Response
-    from sqlalchemy.orm import Session
 
 
 class Candidate(TypedDict):

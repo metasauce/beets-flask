@@ -24,8 +24,6 @@ action_for_all : TaskIdMappingArg[DuplicateAction] = {"*": "remove"}
 ```
 """
 
-from __future__ import annotations
-
 import asyncio
 import logging
 from abc import ABC, abstractmethod
@@ -33,7 +31,8 @@ from collections import defaultdict
 from copy import deepcopy
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, TypedDict, TypeVar
+from typing import Any, Literal, TypedDict, TypeVar
+lazy from collections.abc import Callable
 
 from beets import autotag, plugins
 from beets.exceptions import UserError
@@ -79,9 +78,6 @@ from .stages import (
     user_query,
 )
 from .states import ProgressState, SessionState
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 # ---------------------------------------------------------------------------- #
 #                               Types and helpers                              #
@@ -990,7 +986,7 @@ class AutoImportSession(ImportSession):
         try:
             task_state = self.state.get_task_state_for_task(task)
             distance = float(task_state.best_candidate_state.distance)  # type: ignore
-        except (AttributeError, TypeError):
+        except AttributeError, TypeError:
             distance = 2.0
 
         if not task.candidates or len(task.candidates) == 0:

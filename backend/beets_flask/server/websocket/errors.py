@@ -4,23 +4,18 @@ All exceptions are parsed to a common format and returned to the client
 for handling.
 """
 
-from __future__ import annotations
-
 import functools
 from typing import (
-    TYPE_CHECKING,
     NotRequired,
     ParamSpec,
     TypedDict,
     TypeVar,
 )
+lazy from collections.abc import Awaitable, Callable
 
 from beets_flask import log
 
 from . import sio
-
-if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
 
 
 class WebSocketErrorDict(TypedDict):

@@ -1,13 +1,9 @@
-from __future__ import annotations
-
 import traceback
 from functools import wraps
-from typing import TYPE_CHECKING, NotRequired, ParamSpec, TypedDict, TypeVar
+from typing import NotRequired, ParamSpec, TypedDict, TypeVar
+lazy from collections.abc import Awaitable, Callable
 
 from beets_flask.logger import log
-
-if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
 
 
 class SerializedException(TypedDict):

@@ -64,7 +64,7 @@ class AsyncPipeline[Task: Any, R]:
         for s in stage:
             self.stages.append(s)
 
-    async def pull_async(self) -> AsyncGenerator[Task, None]:
+    async def pull_async(self) -> AsyncGenerator[Task]:
         """Pull items through the pipeline.
 
         If item is coroutine, await it.

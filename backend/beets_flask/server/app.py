@@ -1,8 +1,6 @@
-from __future__ import annotations
-
 import os
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
+lazy from collections.abc import AsyncIterator
 
 import socketio
 from fastapi import FastAPI
@@ -10,9 +8,6 @@ from fastapi import FastAPI
 from ..config.server_config import ServerConfig, init_server_config
 from ..logger import log
 from .responses import JSONResponse
-
-if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
 
 
 @asynccontextmanager

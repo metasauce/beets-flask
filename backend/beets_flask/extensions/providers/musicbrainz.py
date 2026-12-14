@@ -1,14 +1,11 @@
 """Art provider for MusicBrainz release URLs."""
 
-from __future__ import annotations
-
 import re
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
+
+lazy import aiohttp
 
 from beets_flask.extensions.art import ArtResult, ArtSource
-
-if TYPE_CHECKING:
-    import aiohttp
 
 _MUSICBRAINZ_RELEASE_URL = re.compile(
     r"https?://musicbrainz\.org/release/([0-9a-fA-F-]{36})"

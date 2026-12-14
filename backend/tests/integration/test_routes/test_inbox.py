@@ -1,8 +1,6 @@
-from __future__ import annotations
-
 import os
 import shutil
-from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 import pytest
 
@@ -23,10 +21,6 @@ async def test_refresh_cache_response_is_plain_text(client, monkeypatch):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/plain")
     assert response.content == b"Ok"
-
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class TestDeleteEndpoint(SendStatusMockMixin):

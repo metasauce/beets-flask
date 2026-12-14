@@ -1,12 +1,11 @@
 """Stream library items as webm/opus audio and compute waveform peaks."""
 
-from __future__ import annotations
-
 import asyncio
 import os
 import time
 from asyncio.subprocess import PIPE, Process
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import Any, TypeVar
+lazy from collections.abc import AsyncIterator, Hashable
 
 import aiofiles
 import numpy as np
@@ -23,10 +22,6 @@ from beets_flask.logger import log
 from beets_flask.server.exceptions import IntegrityError, NotFoundError
 
 audio_router = APIRouter()
-
-if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Hashable
-
 
 transcode_cache: Cache[Hashable, Any] = TTLCache(
     maxsize=128, ttl=60 * 60

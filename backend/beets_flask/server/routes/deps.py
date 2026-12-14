@@ -1,9 +1,7 @@
 """Dependencies shared by the FastAPI route handlers."""
 
-from __future__ import annotations
-
-from collections.abc import Iterator
 from typing import Annotated
+lazy from collections.abc import Iterator
 
 from beets.library import Library
 from beets.ui import _open_library

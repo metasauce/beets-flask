@@ -7,15 +7,10 @@ a custom configuration class for your own needs.
 The configuration classes are parsed by `init_server_config`.
 """
 
-from __future__ import annotations
-
 import os
-from typing import TYPE_CHECKING
+lazy from collections.abc import Mapping
 
 from ..logger import log
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 cwd = os.getcwd()
 

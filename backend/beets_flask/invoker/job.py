@@ -1,11 +1,8 @@
-from __future__ import annotations
+from typing import NotRequired, TypedDict
 
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+lazy from rq.job import Job
 
-if TYPE_CHECKING:
-    from rq.job import Job
-
-    from .enqueue import EnqueueKind
+lazy from .enqueue import EnqueueKind
 
 
 class ExtraJobMeta(TypedDict):

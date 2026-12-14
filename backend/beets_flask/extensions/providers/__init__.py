@@ -4,8 +4,6 @@ Each module implements one `ArtSource`. This package holds the
 hard-coded list of sources; a registry may replace this later.
 """
 
-from __future__ import annotations
-
 from .bandcamp import BandcampArtSource
 from .discogs import DiscogsArtSource
 from .file import FileArtSource

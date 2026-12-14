@@ -6,14 +6,14 @@ Split artists by separators, and do some basic aggregation.
 import re
 
 import polars as pl
-from beets.library import Library
 from fastapi import APIRouter
 from starlette.responses import Response
+lazy from beets.library import Library
 
 from beets_flask.config import get_config
 from beets_flask.server.exceptions import NotFoundError
 
-from ..deps import LibraryDep
+lazy from ..deps import LibraryDep
 
 artists_router = APIRouter()
 
