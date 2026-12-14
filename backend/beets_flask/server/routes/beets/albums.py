@@ -130,4 +130,39 @@ def patch_album(
     return DocumentWithIncluded[AlbumResource, ItemResource](data=resource, links=links)
 
 
+class DeleteQueryParams(BaseModel):
+    delete_files: Annotated[
+        bool,
+        Field(
+            description="Also delete the album's files from disk",
+        ),
+    ] = False
+
+
+@albums_router.delete(
+    "/{album_id}", response_model=DocumentWithIncluded[AlbumResource, ItemResource]
+)
+def delete_album(
+    album_id: int,
+    request: Request,
+    lib: LibraryDep,
+    query_args: Annotated[DeleteQueryParams, Query()],
+) -> DocumentWithIncluded[AlbumResource, ItemResource]:
+    """Delete album.
+
+    Delete a single album from the beets library, together with all of its items.
+    Use ``delete_files=true`` to also remove their files from disk.
+    """
+    album: BeetsAlbum | None = lib.get_album(album_id)
+    if not album:
+        raise NotFoundError(f"Album with beets_id:{album_id!r} not found in beets db.")
+
+    resource = to_album_resource(album, album.items())
+    album.remove(delete=query_args.delete_files)
+
+    return DocumentWithIncluded[AlbumResource, ItemResource](
+        data=resource, links=Links(self=str(request.url))
+    )
+
+
 # ----------------------------------- Bulk ----------------------------------- #
