@@ -72,9 +72,14 @@ cover/
 
 # Django stuff:
 *.log
+*.log.*
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
+
+# Local beets-flask runtime data
+backend/beets-flask-sqlite*.db
+frontend/.tanstack/
 
 # Scrapy stuff:
 .scrapy
