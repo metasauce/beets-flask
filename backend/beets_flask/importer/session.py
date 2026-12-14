@@ -986,7 +986,7 @@ class AutoImportSession(ImportSession):
         try:
             task_state = self.state.get_task_state_for_task(task)
             distance = float(task_state.best_candidate_state.distance)  # type: ignore
-        except (AttributeError, TypeError):
+        except AttributeError, TypeError:
             distance = 2.0
 
         if not task.candidates or len(task.candidates) == 0:
