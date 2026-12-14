@@ -343,7 +343,7 @@ class TaskState(BaseState):
     @property
     def items(self) -> list[BeetsItem]:
         """Items (representing music files on disk) of the associated task."""
-        return [item for item in self.task.items]
+        return [*self.task.items]
 
     @property
     def items_minimal(self) -> list[ItemInfo]:

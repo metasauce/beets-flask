@@ -73,7 +73,7 @@ class AlbumInfoMapper(DBMapper[BeetsAlbumInfo, AlbumInfo]):
         self.track_mapper = TrackInfoMapper()
 
     def _to_db(self, obj: BeetsAlbumInfo, ctx: Context) -> AlbumInfo:
-        data = {k: v for k, v in obj.items()}
+        data = {**obj}
         data.pop("tracks", None)
         return AlbumInfo(
             tracks=[self.track_mapper.to_db(t, ctx) for t in obj.tracks],
