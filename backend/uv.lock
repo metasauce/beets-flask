@@ -386,7 +386,7 @@ requires-dist = [
     { name = "pydub" },
     { name = "pylast", specifier = ">=5.2.0" },
     { name = "python-socketio", specifier = ">=5.11.4" },
-    { name = "python2ts", specifier = ">=0.7.2" },
+    { name = "python2ts", specifier = ">=0.7.3" },
     { name = "requests", specifier = ">=2.32.3" },
     { name = "rq", specifier = ">=2.0.0" },
     { name = "sqlalchemy", specifier = ">=2.0.35" },
