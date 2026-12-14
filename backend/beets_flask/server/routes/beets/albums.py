@@ -348,3 +348,38 @@ def patch_albums(
             total += 1
 
     return BulkResult(meta=Meta(total=total))
+
+
+class BulkDeleteQueryParams(BulkFilterQueryParams):
+    delete_files: Annotated[
+        bool,
+        Field(
+            description="Also delete the album's files on disk",
+        ),
+    ] = False
+
+
+@albums_router.delete("/", response_model=BulkResult)
+def delete_albums(
+    lib: LibraryDep,
+    query_args: Annotated[BulkDeleteQueryParams, Query()],
+) -> BulkResult:
+    """Delete albums (bulk).
+
+    Delete all albums matching the given filters, together with all of
+    their items. Pass ``delete_files=true`` to also remove the items'
+    files from disk.
+    """
+
+    query = build_filter_query(
+        query_args.filter_query, query_args.filter_ids, BeetsAlbum
+    )
+
+    # Delete every matching album in a single transaction
+    total = 0
+    with lib.transaction():
+        for album in lib.albums(query):
+            album.remove(delete=query_args.delete_files)
+            total += 1
+
+    return BulkResult(meta=Meta(total=total))
