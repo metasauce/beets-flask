@@ -1,6 +1,7 @@
 """Keyset pagination over beets models and derived artists."""
 
 from dataclasses import dataclass
+from operator import gt, lt
 from typing import TYPE_CHECKING, Any, Literal
 
 from beets.dbcore.query import AndQuery
@@ -9,14 +10,16 @@ from beets.dbcore.sort import FixedFieldSort, MultipleSort
 from beets_flask.importer.types import BeetsAlbum, BeetsItem
 
 from ._query import KeysetQuery, build_filter_query
-from ._types import Direction
+from ._types import ArtistSortField, Direction
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from beets_flask.importer.types import BeetsLibrary
 
-    from ._types import Cursor
+    from ._types import ArtistAttributes, Cursor, Sort
+
+_NUMERIC_ARTIST_FIELDS = {ArtistSortField.ALBUM_COUNT, ArtistSortField.ITEM_COUNT}
 
 
 @dataclass(frozen=True)
@@ -102,3 +105,33 @@ class ItemPaginationAdapter(PaginationAdapter[BeetsItem]):
 
 class AlbumPaginationAdapter(PaginationAdapter[BeetsAlbum]):
     model_cls, loader = BeetsAlbum, "albums"
+
+
+class ArtistPaginationAdapter:
+    """In-memory keyset pagination; ``last_id`` is the artist name."""
+
+    def __init__(
+        self, cursor: Cursor[Sort[ArtistSortField]], records: list[ArtistAttributes]
+    ) -> None:
+        self.cursor, self.records = cursor, records
+
+    def fetch(self, limit: int) -> Page[ArtistAttributes]:
+        c = self.cursor
+        field = c.sort.field
+        desc = c.sort.direction == Direction.DESC
+
+        def key(r: ArtistAttributes) -> tuple[Any, str]:
+            return getattr(r, field.value), r.artist
+
+        records = sorted(self.records, key=key, reverse=desc)
+        if c.last_value is not None and c.last_id is not None:
+            value = (
+                int(c.last_value) if field in _NUMERIC_ARTIST_FIELDS else c.last_value
+            )
+            op = lt if desc else gt
+            records = [r for r in records if op(key(r), (value, str(c.last_id)))]
+        return _build_page(c, records[: limit + 1], limit, self.total(), key)
+
+    def total(self) -> int:
+        """The total number of artists, independent of the page."""
+        return len(self.records)

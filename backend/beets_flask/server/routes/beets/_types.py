@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from functools import cache
 from typing import Annotated, Literal
+lazy from datetime import datetime
 
 from pydantic import BaseModel, Field
 
@@ -158,6 +159,57 @@ AlbumResource = Resource[AlbumAttributes, Literal["album"], AlbumRelationships]
 
 
 # ---------------------------------- Artist --------------------------------- #
+
+
+class ArtistAttributes(Base):
+    """The aggregated attributes of an artist.
+
+    Artists are not a beets entity: they are derived from the library by
+    splitting the ``artist``/``albumartist`` fields on the configured
+    artist separators and aggregating the matching items and albums.
+    """
+
+    artist: Annotated[str, Field(description="The name of the artist")]
+    album_count: Annotated[int, Field(description="The number of albums of the artist")]
+    item_count: Annotated[
+        int, Field(description="The number of items (tracks) of the artist")
+    ]
+    first_item_added: Annotated[
+        datetime | None,
+        Field(description="When the artist's first item was added"),
+    ] = None
+    last_item_added: Annotated[
+        datetime | None,
+        Field(description="When the artist's most recent item was added"),
+    ] = None
+    first_album_added: Annotated[
+        datetime | None,
+        Field(description="When the artist's first album was added"),
+    ] = None
+    last_album_added: Annotated[
+        datetime | None,
+        Field(description="When the artist's most recent album was added"),
+    ] = None
+
+
+class ArtistSortField(StrEnum):
+    """The fields that artists can be sorted by in the bulk endpoint.
+
+    Parametrizes :class:`Sort` for the artists endpoint; ``artist`` is the
+    default sort (ascending).
+    """
+
+    ARTIST = "artist"
+    ALBUM_COUNT = "album_count"
+    ITEM_COUNT = "item_count"
+
+    @classmethod
+    def values(cls) -> list[str]:
+        """The bare sortable field names."""
+        return [field.value for field in cls]
+
+
+ArtistResource = Resource[ArtistAttributes, Literal["artist"]]
 
 
 # ---------------------------------- Common ---------------------------------- #
