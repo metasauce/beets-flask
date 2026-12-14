@@ -149,6 +149,7 @@ def beets_lib() -> Generator[BeetsLibrary]:
 
     yield lib
 
+    lib._close()
     os.remove(os.environ["BEETSDIR"] + "/library.db")
 
     # Clean up the copied files
