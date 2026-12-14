@@ -3,8 +3,6 @@
 This allows us to keep track of the import state and communicate it to the frontend.
 """
 
-from __future__ import annotations
-
 import itertools
 from datetime import datetime
 from functools import wraps

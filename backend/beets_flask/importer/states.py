@@ -1,7 +1,5 @@
 """State classes represent the current state of an import session."""
 
-from __future__ import annotations
-
 from abc import ABC
 from dataclasses import dataclass
 from datetime import datetime

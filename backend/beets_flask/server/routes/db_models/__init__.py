@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from beets_flask.database.models.states import CandidateStateInDb, TaskStateInDb

@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import json
 from array import array
 from typing import Any

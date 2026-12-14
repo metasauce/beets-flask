@@ -5,8 +5,6 @@ be difficult to map to a structured database. To avoid drilling and handle
 deduplication we use mapper classes with a shared context.
 """
 
-from __future__ import annotations
-
 import base64
 
 from beets_flask.database.models.pending import Item

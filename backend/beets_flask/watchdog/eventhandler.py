@@ -4,8 +4,6 @@ Adapted from https://github.com/biesnecker/hachiko/blob/master/hachiko/hachiko.p
 MIT License
 """
 
-from __future__ import annotations
-
 import asyncio
 from typing import TYPE_CHECKING, cast
 

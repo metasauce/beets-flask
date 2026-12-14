@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import traceback
 from functools import wraps
 from typing import TYPE_CHECKING, NotRequired, ParamSpec, TypedDict, TypeVar

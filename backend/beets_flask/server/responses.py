@@ -4,8 +4,6 @@
 handlers, so both transports encode with FastAPI's ``jsonable_encoder``.
 """
 
-from __future__ import annotations
-
 import json
 from typing import Any
 

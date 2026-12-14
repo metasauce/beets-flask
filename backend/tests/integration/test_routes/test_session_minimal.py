@@ -1,7 +1,5 @@
 """Integration tests for the custom `/api_v1/session/minimal` endpoint."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, TypedDict
 
 import pytest

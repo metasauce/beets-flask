@@ -3,8 +3,6 @@ Currently still requires a beets library with some content in
 the default location of the user.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, ClassVar
 from unittest import mock
 from urllib.parse import quote_plus

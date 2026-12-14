@@ -16,8 +16,6 @@ Create Date: 2026-09-10 18:00:04.303442
 
 """
 
-from __future__ import annotations
-
 
 import sqlalchemy as sa
 

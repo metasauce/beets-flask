@@ -5,8 +5,6 @@ as expected. These flows may be triggered from the frontend by the users and
 we want to ensure that everything has a well defined path to follow.
 """
 
-from __future__ import annotations
-
 import pickle
 from abc import ABC
 from pathlib import Path

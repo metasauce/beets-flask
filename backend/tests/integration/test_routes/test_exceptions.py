@@ -4,8 +4,6 @@ The handlers are exercised on a bare app so the routes below stay out of the
 production API surface.
 """
 
-from __future__ import annotations
-
 import pytest
 from confuse import ConfigError
 from fastapi import FastAPI

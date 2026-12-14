@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from contextlib import contextmanager
 
 from sqlalchemy import Engine, create_engine

@@ -5,8 +5,6 @@ This module defines the interface implemented by art providers
 The `/art` route serves these results (see `server/routes/art_preview.py`).
 """
 
-from __future__ import annotations
-
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar

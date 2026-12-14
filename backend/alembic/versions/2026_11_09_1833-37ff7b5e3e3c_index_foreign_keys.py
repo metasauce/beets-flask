@@ -12,8 +12,6 @@ Create Date: 2026-11-09 18:33:19.570084
 
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from alembic import op

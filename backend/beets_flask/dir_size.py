@@ -7,8 +7,6 @@ request does not cancel the shared walk.
 This assumes one event loop per process.
 """
 
-from __future__ import annotations
-
 import asyncio
 import subprocess
 import time

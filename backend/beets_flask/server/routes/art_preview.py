@@ -1,7 +1,5 @@
 """Resolve external release URLs through art sources and serve image bytes."""
 
-from __future__ import annotations
-
 import asyncio
 from importlib.metadata import version
 from typing import TYPE_CHECKING

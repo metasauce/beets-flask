@@ -4,8 +4,6 @@ These tests verify bidirectional (roundtrip) conversion between live state objec
 and their database model representations, following the same pattern as test_match.py.
 """
 
-from __future__ import annotations
-
 import pickle
 from typing import TYPE_CHECKING
 

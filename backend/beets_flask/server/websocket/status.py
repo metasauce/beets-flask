@@ -4,8 +4,6 @@ Status updates are mainly send after a successful import or when
 a preview is finished.
 """
 
-from __future__ import annotations
-
 import json as std_json
 from dataclasses import dataclass
 from functools import wraps

@@ -11,8 +11,6 @@ Why not just have State and StateInDb in the same class?
 - Just a current motivation and choice, will revisit this later.
 """
 
-from __future__ import annotations
-
 import pickle
 from collections.abc import Sequence
 from pathlib import Path

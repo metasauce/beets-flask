@@ -1,7 +1,5 @@
 """Dependencies shared by the FastAPI route handlers."""
 
-from __future__ import annotations
-
 from collections.abc import Iterator
 from typing import Annotated
 

@@ -1,7 +1,5 @@
 """Stream library items as webm/opus audio and compute waveform peaks."""
 
-from __future__ import annotations
-
 import asyncio
 import os
 import time
