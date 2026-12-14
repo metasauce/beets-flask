@@ -52,4 +52,31 @@ def get_item(
     )
 
 
+@items_router.patch("/{item_id}", response_model=Document[ItemResource])
+def patch_item(
+    item_id: int,
+    data: ItemAttributes,
+    request: Request,
+    lib: LibraryDep,
+) -> Document[ItemResource]:
+    """Patch item.
+
+    Update the attributes of a single item. The change is written back to the beets
+    library and to the metadata of the file (if applicable).
+
+    Attributes that are not present in the body are left unchanged; an
+    explicit ``null`` clears the field.
+    """
+    item: BeetsItem | None = lib.get_item(item_id)
+    if not item:
+        raise NotFoundError(f"Item with beets_id:{item_id!r} not found in beets db.")
+
+    item.update(data.patch_data())
+    item.try_sync(True, False)
+
+    return Document[ItemResource](
+        data=to_item_resource(item), links=Links(self=str(request.url))
+    )
+
+
 # ----------------------------------- Bulk ----------------------------------- #

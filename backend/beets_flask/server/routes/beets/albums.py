@@ -93,4 +93,41 @@ def get_album(
     return DocumentWithIncluded[AlbumResource, ItemResource](data=data, links=links)
 
 
+@albums_router.patch(
+    "/{album_id}", response_model=DocumentWithIncluded[AlbumResource, ItemResource]
+)
+def patch_album(
+    album_id: int,
+    data: AlbumAttributes,
+    request: Request,
+    lib: LibraryDep,
+    query_args: Annotated[GetQueryParams, Query()],
+) -> DocumentWithIncluded[AlbumResource, ItemResource]:
+    """Patch album.
+
+    Update the attributes of a single album. The change is written back to the beets
+    library and to the metadata of the files (if applicable).
+
+    Attributes that are not present in the body are left unchanged; an
+    explicit ``null`` clears the field.
+    """
+    album: BeetsAlbum | None = lib.get_album(album_id)
+    if not album:
+        raise NotFoundError(f"Album with beets_id:{album_id!r} not found in beets db.")
+
+    album.update(data.patch_data())
+    album.try_sync(True, False)
+
+    items = album.items()
+    resource = to_album_resource(album, items)
+    links = Links(self=str(request.url))
+    if query_args.include == "items":
+        return DocumentWithIncluded[AlbumResource, ItemResource](
+            data=resource,
+            included=[to_item_resource(item) for item in items],
+            links=links,
+        )
+    return DocumentWithIncluded[AlbumResource, ItemResource](data=resource, links=links)
+
+
 # ----------------------------------- Bulk ----------------------------------- #
