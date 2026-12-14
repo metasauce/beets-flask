@@ -3,7 +3,7 @@
 # FFMPEG comes with a ton of dependencies (e.g. llvm)
 # the full install is over 400mb...
 # we use a static version which is only 50mb
-FROM python:3.12-slim-trixie AS builder_ffmpeg
+FROM python:3.15-slim-trixie AS builder_ffmpeg
 
 # Install required tools
 RUN --mount=type=cache,sharing=locked,target=/var/cache/apt \
@@ -22,7 +22,7 @@ RUN curl -L https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-${TARGETARC
 
 # ------------------------------ Builder python ------------------------------ #
 
-FROM python:3.12-slim-trixie AS builder_py
+FROM python:3.15-slim-trixie AS builder_py
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 WORKDIR /repo/backend
@@ -77,7 +77,7 @@ RUN pnpm run build
 #                                     Base                                     #
 # ---------------------------------------------------------------------------- #
 
-FROM python:3.12-slim-trixie AS base
+FROM python:3.15-slim-trixie AS base
 COPY --from=builder_py /bin/uv/ /bin/uvx/ /bin/
 
 ENV HOSTNAME="beets-container"
