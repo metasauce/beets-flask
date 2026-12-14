@@ -35,7 +35,7 @@ from beets_flask.server.exceptions import (
     NotFoundError,
     SerializedException,
 )
-from beets_flask.server.routes.deps import SessionDep
+from beets_flask.server.routes.deps import DBSessionDep
 from beets_flask.server.websocket.status import FolderStatusUpdate, JobStatusUpdate
 
 from .base import ModelAPIRouter
@@ -109,7 +109,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
     def get_full(
         self,
-        session: SessionDep,
+        session: DBSessionDep,
         folder_hash: str | None = None,
         folder_path: str | None = None,
     ):
@@ -143,7 +143,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
     def get_minimal(
         self,
-        session: SessionDep,
+        session: DBSessionDep,
         folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
         folder_paths: list[str] = Query(default=[], alias="folder_path"),
     ):
@@ -285,7 +285,9 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
             job_metas=[j.get_meta() for j in jobs],  # type: ignore
         )
 
-    async def add_candidates(self, session: SessionDep, request: AddCandidatesRequest):
+    async def add_candidates(
+        self, session: DBSessionDep, request: AddCandidatesRequest
+    ):
         """Search for new candidates for one task or session."""
         folder_hash: str | None = None
         folder_path: str | None = None
@@ -331,7 +333,7 @@ class SessionAPIRouter(ModelAPIRouter[SessionStateInDb]):
 
     def get_status(
         self,
-        session: SessionDep,
+        session: DBSessionDep,
         folder_hashes: list[str] = Query(default=[], alias="folder_hash"),
         folder_paths: list[str] = Query(default=[], alias="folder_path"),
     ):

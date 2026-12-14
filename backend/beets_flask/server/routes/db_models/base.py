@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from beets_flask.database.models.base import Base
 from beets_flask.server.exceptions import InvalidUsageError
-from beets_flask.server.routes.deps import SessionDep
+from beets_flask.server.routes.deps import DBSessionDep
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -43,7 +43,7 @@ class ModelAPIRouter[T: Base]:
     def get_all(
         self,
         request: Request,
-        session: SessionDep,
+        session: DBSessionDep,
         cursor: str | None = None,
         n_items: int = 50,
     ):
@@ -59,7 +59,7 @@ class ModelAPIRouter[T: Base]:
         )
         return {"items": items, "next": next_url}
 
-    def get_by_id(self, id: str, session: SessionDep):
+    def get_by_id(self, id: str, session: DBSessionDep):
         item = self.model.get_by(self.model.id == id, session=session)
         if not item:
             raise InvalidUsageError(
@@ -69,7 +69,7 @@ class ModelAPIRouter[T: Base]:
 
         return item.to_dict()
 
-    def delete_by_id(self, id: str, session: SessionDep):
+    def delete_by_id(self, id: str, session: DBSessionDep):
         item = self.model.get_by(self.model.id == id, session=session)
         if not item:
             return {"message": f"Item with id {id} not found"}

@@ -23,7 +23,7 @@ from beets_flask.disk import (
 from beets_flask.importer.progress import Progress
 from beets_flask.logger import log
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
-from beets_flask.server.routes.deps import SessionDep
+from beets_flask.server.routes.deps import DBSessionDep
 from beets_flask.server.websocket.status import (
     trigger_clear_cache,
 )
@@ -46,7 +46,7 @@ def get_tree():
 
 @inbox_router.post("/folder")
 def get_folder(
-    session: SessionDep,
+    session: DBSessionDep,
     folder_hashes: list[str] = Body(default=[]),
     folder_paths: list[Path] = Body(default=[]),
 ):
@@ -199,7 +199,7 @@ class InboxStats(TypedDict):
 
 
 @inbox_router.get("/stats")
-async def stats_for_all(session: SessionDep):
+async def stats_for_all(session: DBSessionDep):
     """Get the stats for all inbox folders."""
     folders = get_inbox_folders()
     return await asyncio.gather(*(compute_stats(f, session) for f in folders))

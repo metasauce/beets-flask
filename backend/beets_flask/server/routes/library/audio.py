@@ -36,8 +36,9 @@ peaks_cache: Cache[Hashable, Any] = TTLCache(maxsize=128, ttl=60 * 60)  # 1 hour
 
 def _item_audio_path(item_id: int) -> tuple[str | None, bool]:
     """Look up an audio path and check it while owning the Beets connection."""
-    # The request-scoped library is not passed across threads; Beets connections
+    # The request-scoped library is not passed across threads. Beets connections
     # are per-thread, so this worker owns and closes its library itself.
+    # TODO: Maybe this should be a beets pr to enable better
     lib = _open_library(get_config().beets_config)
     try:
         item = lib.get_item(item_id)
@@ -250,7 +251,7 @@ async def cached_async_iterator[T](
         raise
 
 
-STREAMABLE_FORMATS = {"wav", "flac", "ogg", "pcm"}  # extend if needed
+STREAMABLE_FORMATS = {"wav", "flac", "ogg", "pcm", "m4a"}  # extend if needed
 
 _FFMPEG_INPUT_ARGS = (
     "-hide_banner",
