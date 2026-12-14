@@ -4,14 +4,16 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
+from beets_flask.importer.types import BeetsItem
 from beets_flask.server.exceptions import NotFoundError
 from beets_flask.server.routes.beets._pagination import ItemPaginationAdapter
-lazy from beets_flask.importer.types import BeetsItem
+from beets_flask.server.routes.beets._query import build_filter_query
 lazy from beets_flask.server.routes.deps import LibraryDep
 
 from ...jsonapi import Document, Links, Meta
 from ._types import (
     BulkFilterQueryParams,
+    BulkResult,
     Cursor,
     Direction,
     ItemAttributes,
@@ -218,3 +220,33 @@ def get_items(
         links=links,
         meta=Meta(total=page.total),
     )
+
+
+@items_router.patch("/", response_model=BulkResult)
+def patch_items(
+    data: ItemAttributes,
+    lib: LibraryDep,
+    query_args: Annotated[BulkFilterQueryParams, Query()],
+) -> BulkResult:
+    """Patch items (bulk).
+
+    Update the attributes of all items matching the given filters. The change is applied
+    to the beets library and written to the files' metadata if applicable. Attributes
+    that are not present in the body are left unchanged; an explicit ``null`` clears the
+    field.
+    """
+
+    update_data = data.patch_data()
+    query = build_filter_query(
+        query_args.filter_query, query_args.filter_ids, BeetsItem
+    )
+
+    # Update every matching item in a single transaction
+    total = 0
+    with lib.transaction():
+        for item in lib.items(query):
+            item.update(update_data)
+            item.try_sync(True, False)
+            total += 1
+
+    return BulkResult(meta=Meta(total=total))

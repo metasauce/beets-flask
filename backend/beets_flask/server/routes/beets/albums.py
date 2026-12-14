@@ -5,9 +5,11 @@ lazy from collections.abc import Iterable
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
+from beets_flask.importer.types import BeetsAlbum
 from beets_flask.server.exceptions import NotFoundError
 from beets_flask.server.routes.beets._pagination import AlbumPaginationAdapter
-lazy from beets_flask.importer.types import BeetsAlbum, BeetsItem
+from beets_flask.server.routes.beets._query import build_filter_query
+lazy from beets_flask.importer.types import BeetsItem
 lazy from beets_flask.server.routes.deps import LibraryDep
 
 from ...jsonapi import (
@@ -23,6 +25,7 @@ from ._types import (
     AlbumResource,
     AlbumSortField,
     BulkFilterQueryParams,
+    BulkResult,
     Cursor,
     Direction,
     ItemResource,
@@ -315,3 +318,33 @@ def get_albums(
         links=links,
         meta=Meta(total=page.total),
     )
+
+
+@albums_router.patch("/", response_model=BulkResult)
+def patch_albums(
+    data: AlbumAttributes,
+    lib: LibraryDep,
+    query_args: Annotated[BulkFilterQueryParams, Query()],
+) -> BulkResult:
+    """Patch albums (bulk).
+
+    Update the attributes of all albums matching the given filters. The change is
+    applied to the beets library and to the files' metadata if applicable.
+    Attributes that are not present in the body are left unchanged; an explicit ``null``
+    clears the field.
+    """
+
+    update_data = data.patch_data()
+    query = build_filter_query(
+        query_args.filter_query, query_args.filter_ids, BeetsAlbum
+    )
+
+    # Update every matching album in a single transaction
+    total = 0
+    with lib.transaction():
+        for album in lib.albums(query):
+            album.update(update_data)
+            album.try_sync(True, False)
+            total += 1
+
+    return BulkResult(meta=Meta(total=total))
