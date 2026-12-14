@@ -1,16 +1,23 @@
-from typing import Annotated
+from typing import Annotated, Self
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
 from beets_flask.server.exceptions import NotFoundError
+from beets_flask.server.routes.beets._pagination import ItemPaginationAdapter
 lazy from beets_flask.importer.types import BeetsItem
 lazy from beets_flask.server.routes.deps import LibraryDep
 
-from ...jsonapi import Document, Links
+from ...jsonapi import Document, Links, Meta
 from ._types import (
+    BulkFilterQueryParams,
+    Cursor,
+    Direction,
     ItemAttributes,
     ItemResource,
+    ItemSortField,
+    Sort,
 )
 
 items_router = APIRouter(prefix="/items")
@@ -115,3 +122,99 @@ def delete_item(
 
 
 # ----------------------------------- Bulk ----------------------------------- #
+
+
+class BulkGetQueryParams(BulkFilterQueryParams):
+    cursor: Annotated[
+        Cursor[Sort[ItemSortField]] | None,
+        Field(
+            description=(
+                "Pagination cursor from the ``links.next`` of a previous response. "
+            ),
+        ),
+        BeforeValidator(
+            Cursor[Sort[ItemSortField]].from_string, json_schema_input_type=str
+        ),
+    ] = None
+    sort: Annotated[
+        Sort[ItemSortField] | None,
+        Field(
+            description=(
+                "Sort the results by one of: "
+                + ", ".join(f"``{name}``" for name in ItemSortField.values())
+                + ". Prefix ``-`` for descending or ``+`` "
+                "for ascending."
+            ),
+        ),
+        BeforeValidator(Sort[ItemSortField].from_str, json_schema_input_type=str),
+    ] = None
+
+    limit: Annotated[
+        int,
+        Field(description="Page size min 1, max 1000.", ge=1, le=1000),
+    ] = 100
+
+    @model_validator(mode="after")
+    def _cursor_is_exclusive(self) -> Self:
+        """Cursor tokens are self-contained; reject combined filter/sort args."""
+        if self.cursor and self.model_fields_set & {
+            "filter_query",
+            "filter_ids",
+            "sort",
+        }:
+            raise ValueError(
+                "cursor cannot be combined with filter_query, filter_ids or sort"
+            )
+        return self
+
+    def to_cursor(self) -> Cursor[Sort[ItemSortField]]:
+        """Derive the page's cursor from the query params.
+
+        Follow-up pages carry a decoded, self-contained ``cursor``; for the first
+        page the cursor is built from ``sort`` (default ``-added``) and the
+        filters.
+        """
+        if self.cursor is not None:
+            return self.cursor
+
+        # Default: newest first (``-added``).
+        sort = self.sort or Sort(field=ItemSortField.ADDED, direction=Direction.DESC)
+        return Cursor(
+            sort=sort,
+            filter_query=self.filter_query,
+            filter_ids=self.filter_ids,
+        )
+
+
+@items_router.get("/", response_model=Document[list[ItemResource]])
+def get_items(
+    request: Request,
+    lib: LibraryDep,
+    query_args: Annotated[BulkGetQueryParams, Query()],
+) -> Document[list[ItemResource]]:
+    """Get items (bulk).
+
+    Retrieve beets items filtered query or by ids.
+
+    Use ``filter_query``/``filter_ids`` for the initial request and the self-contained
+    ``cursor`` from ``links.next`` for the following pages.
+
+    Cursor and filters are mutually exclusive.
+    """
+    cursor = query_args.to_cursor()
+    limit = query_args.limit
+
+    page = ItemPaginationAdapter(cursor).fetch(lib, limit)
+    links = Links(self=str(request.url))
+    if page.next_cursor is not None:
+        next_params = {
+            "cursor": page.next_cursor.to_string(),
+            "limit": limit,
+        }
+        links.next = str(request.url.replace(query=urlencode(next_params)))
+
+    return Document[list[ItemResource]](
+        data=[to_item_resource(item) for item in page.data],
+        links=links,
+        meta=Meta(total=page.total),
+    )

@@ -1,14 +1,16 @@
+import base64
+import json
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import cache
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from beets_flask import log
 from beets_flask.server.exceptions import InvalidUsageError
 
-from ...jsonapi import Base, Relationship, Resource
+from ...jsonapi import Base, Meta, Relationship, Resource
 
 
 @dataclass(frozen=True)
@@ -161,4 +163,130 @@ AlbumResource = Resource[AlbumAttributes, Literal["album"], AlbumRelationships]
 # ---------------------------------- Common ---------------------------------- #
 
 
+class BulkFilterQueryParams(BaseModel):
+    """The filter query parameters for the bulk endpoints."""
+
+    filter_query: str | None = Field(
+        None,
+        description="A beets query string to filter the results, e.g. `year:2020`. For "
+        "more infomration see the [beets query syntax]"
+        "(https://beets.readthedocs.io/en/latest/reference/query.html).",
+    )
+    filter_ids: list[int] | None = Field(
+        None,
+        description="A list of beets ids to filter by, e.g. `1,2,3`.",
+    )
+
+
+class BulkResult(Base):
+    """The result of a bulk operation (e.g. update or delete).
+
+    ``meta.total`` is the number of entities the operation was applied
+    to.
+    """
+
+    meta: Meta
+    """The number of entities the operation was applied to."""
+
+
 # ---------------------------------- Cursor ---------------------------------- #
+
+
+class Direction(StrEnum):
+    """The direction of sorting."""
+
+    ASC = "+"
+    DESC = "-"
+
+
+class Sort[F: StrEnum](BaseModel):
+    """Base of the endpoint sort models, parametrized over the sort-field enum.
+
+    E.g. ``Sort[ItemSortField]`` sorts the items of the items endpoint.
+    :meth:`from_str` parses the ``+field`` / ``-field`` ``sort`` query
+    parameter into a sort instance.
+    """
+
+    field: F
+    direction: Direction = Direction.ASC
+
+    @classmethod
+    def from_str(cls, s: str) -> Sort:
+        """Parse a sort string like ``+title`` or ``-artist``."""
+        if not s:
+            raise ValueError("Sort string cannot be empty")
+
+        direction = Direction.ASC
+        if s[0] in (Direction.ASC, Direction.DESC):
+            direction = Direction(s[0])
+            s = s[1:]
+
+        # The sort-field enum of the parametrization, e.g. ItemSortField.
+        field_enum = cls.model_fields["field"].annotation
+        assert field_enum is not None
+        try:
+            field = field_enum(s)
+        except ValueError:
+            raise ValueError(f"Invalid sort field: {s!r}")
+
+        return cls(field=field, direction=direction)
+
+
+class Cursor[S: Sort](BaseModel):
+    """Keyset cursor that encodes the full query state.
+
+    Carries the page's ``sort`` (a sort model parametrized over the
+    endpoint's field enum, e.g. ``Sort[ItemSortField]``), the filters,
+    and the last seen row
+    (``last_value``/``last_id``) anchoring the next page. An unanchored
+    cursor (without ``last_value``/``last_id``) returns the first page.
+
+    ``last_id`` is the row's ``id`` for the beets entities; for derived
+    resources without an id (e.g. artists) it holds the unique tiebreaker
+    of the sort (the artist's name).
+
+    The token format is the model itself: :meth:`to_string` dumps the model
+    (``exclude_none``) to an opaque base64 token; :meth:`from_string`
+    validates it back into ``Cursor[...]``, so tampered tokens (e.g. an
+    unknown sort field) are rejected by pydantic.
+    """
+
+    sort: S
+    filter_query: str | None = None
+    filter_ids: list[int] | None = None
+    last_value: str | None = None
+    last_id: int | str | None = None
+
+    def next(self, last_value: str | None, last_id: int | str | None) -> Cursor:
+        """The anchored cursor for the page after ``last_value``/``last_id``."""
+        return self.model_copy(update={"last_value": last_value, "last_id": last_id})
+
+    def to_string(self) -> str:
+        """Serialize the cursor to an opaque, URL-safe base64 token."""
+        return self._b64encode(self.model_dump_json(exclude_none=True).encode())
+
+    @classmethod
+    def from_string(cls, token: str) -> Cursor:
+        """Deserialize a token produced by :meth:`to_string`.
+
+        Raises
+        ------
+        ValueError
+            If the token is not valid base64/JSON.
+
+        """
+        try:
+            payload = json.loads(cls._b64decode(token))
+        except Exception as exc:
+            raise ValueError(f"Invalid cursor string: {token}") from exc
+        return cls.model_validate(payload)
+
+    @staticmethod
+    def _b64encode(raw: bytes) -> str:
+        """URL-safe base64 without padding."""
+        return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+    @staticmethod
+    def _b64decode(token: str) -> bytes:
+        """Decode URL-safe base64, tolerating missing padding."""
+        return base64.urlsafe_b64decode(token.encode() + b"=" * (-len(token) % 4))
