@@ -135,7 +135,7 @@ def db_session(db_session_factory):
 
 
 @pytest.fixture(scope="function")
-def beets_lib() -> Generator[BeetsLibrary, None, None]:
+def beets_lib() -> Generator[BeetsLibrary]:
     import beets.library
 
     lib = beets.library.Library(path=os.environ["BEETSDIR"] + "/library.db")

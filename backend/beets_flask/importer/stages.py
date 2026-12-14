@@ -268,7 +268,7 @@ def stage[*Arg, Task: BeetsImportTask, Ret](
     @wraps(func)
     def coro(
         *args: *Arg,
-    ) -> Generator[Ret | Task | None, Task, None]:
+    ) -> Generator[Ret | Task | None, Task]:
         # in some edge-cases we get no task. thus, we have to include the generic R
         task: Task | Ret | Generator[Task] | None = None
         while True:
@@ -290,7 +290,7 @@ def stage[*Arg, Task: BeetsImportTask, Ret](
 
 def mutator_stage[*Arg, Task: BeetsImportTask, Ret](
     func: Callable[[*Arg, Task], Ret], name: str | None = None
-) -> Callable[[*Arg], Generator[Ret | Task | None, Task, None]]:
+) -> Callable[[*Arg], Generator[Ret | Task | None, Task]]:
     """Decorate a mutator function so it becomes a simple stage.
 
     Yields a task and waits until the next task is sent to it.
@@ -309,7 +309,7 @@ def mutator_stage[*Arg, Task: BeetsImportTask, Ret](
     @wraps(func)
     def coro(
         *args: *Arg,
-    ) -> Generator[Ret | Task | None, Task, None]:
+    ) -> Generator[Ret | Task | None, Task]:
         task = None
         while True:
             # wait for send to arrive. the first next() always returns None
