@@ -98,3 +98,7 @@ class PaginationAdapter[Model: BeetsItem | BeetsAlbum]:
 
 class ItemPaginationAdapter(PaginationAdapter[BeetsItem]):
     model_cls, loader = BeetsItem, "items"
+
+
+class AlbumPaginationAdapter(PaginationAdapter[BeetsAlbum]):
+    model_cls, loader = BeetsAlbum, "albums"

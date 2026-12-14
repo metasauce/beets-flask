@@ -1,16 +1,19 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
+from urllib.parse import urlencode
 lazy from collections.abc import Iterable
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
 from beets_flask.server.exceptions import NotFoundError
+from beets_flask.server.routes.beets._pagination import AlbumPaginationAdapter
 lazy from beets_flask.importer.types import BeetsAlbum, BeetsItem
 lazy from beets_flask.server.routes.deps import LibraryDep
 
 from ...jsonapi import (
     DocumentWithIncluded,
     Links,
+    Meta,
     Relationship,
     ResourceIdentifier,
 )
@@ -18,7 +21,12 @@ from ._types import (
     AlbumAttributes,
     AlbumRelationships,
     AlbumResource,
+    AlbumSortField,
+    BulkFilterQueryParams,
+    Cursor,
+    Direction,
     ItemResource,
+    Sort,
 )
 from .items import to_item_resource
 
@@ -166,3 +174,144 @@ def delete_album(
 
 
 # ----------------------------------- Bulk ----------------------------------- #
+
+
+class BulkGetQueryParams(BulkFilterQueryParams):
+    """Query params of the albums bulk endpoint.
+
+    ``cursor`` is mutually exclusive with ``sort``/the filters; ``include``
+    is orthogonal and carried over by ``links.next``.
+    """
+
+    cursor: Annotated[
+        Cursor[Sort[AlbumSortField]] | None,
+        Field(
+            description=(
+                "Pagination cursor from the ``links.next`` of a previous response. "
+                "The cursor is self-contained: it encodes the sort and the filters "
+                "of the original request, so the following pages only need the "
+                "cursor (plus an optional ``limit``). Cannot be combined with "
+                "``sort``, ``filter_query`` or ``filter_ids``."
+            ),
+        ),
+        BeforeValidator(
+            Cursor[Sort[AlbumSortField]].from_string, json_schema_input_type=str
+        ),
+    ] = None
+    sort: Annotated[
+        Sort[AlbumSortField] | None,
+        Field(
+            description=(
+                "Sort the results by one of: "
+                + ", ".join(f"``{name}``" for name in AlbumSortField.values())
+                + ". Prefix ``-`` for descending (default ``-added``) or ``+`` "
+                "for ascending."
+            ),
+        ),
+        BeforeValidator(Sort[AlbumSortField].from_str, json_schema_input_type=str),
+    ] = None
+    include: Annotated[
+        Literal["items"] | None,
+        Field(
+            description=(
+                "Each album's items are embedded in the ``included`` section "
+                "of the response."
+            ),
+        ),
+    ] = None
+
+    limit: Annotated[
+        int,
+        Field(description="Page size min 1, max 1000.", ge=1, le=1000),
+    ] = 100
+
+    @model_validator(mode="after")
+    def _cursor_is_exclusive(self) -> Self:
+        """Cursor tokens are self-contained; reject combined filter/sort args."""
+        if self.cursor and self.model_fields_set & {
+            "filter_query",
+            "filter_ids",
+            "sort",
+        }:
+            raise ValueError(
+                "cursor cannot be combined with filter_query, filter_ids or sort"
+            )
+        return self
+
+    def to_cursor(self) -> Cursor[Sort[AlbumSortField]]:
+        """Derive the page's cursor from the query params.
+
+        Follow-up pages carry a decoded, self-contained ``cursor``; for the
+        first page the cursor is built from ``sort`` (default ``-added``)
+        and the filters.
+        """
+        if self.cursor is not None:
+            return self.cursor
+
+        # Default: newest first (``-added``).
+        sort = self.sort or Sort[AlbumSortField](
+            field=AlbumSortField.ADDED, direction=Direction.DESC
+        )
+        return Cursor(
+            sort=sort,
+            filter_query=self.filter_query,
+            filter_ids=self.filter_ids,
+        )
+
+
+@albums_router.get(
+    "/", response_model=DocumentWithIncluded[list[AlbumResource], ItemResource]
+)
+def get_albums(
+    request: Request,
+    lib: LibraryDep,
+    query_args: Annotated[BulkGetQueryParams, Query()],
+) -> DocumentWithIncluded[list[AlbumResource], ItemResource]:
+    """Get albums (bulk).
+
+    Retrieve beets albums filtered by ``filter_query``/``filter_ids`` (first
+    page) or by the self-contained ``cursor`` from ``links.next`` (following
+    pages); cursor and filters are mutually exclusive. Pass ``include=items``
+    to embed each album's items in the ``included`` section.
+
+    E.g. the 50 most recently added albums by Tool:
+    ``GET /api_v1/beets/albums/?filter_query=albumartist:Tool&limit=50``
+    """
+    cursor = query_args.to_cursor()
+    limit = query_args.limit
+
+    page = AlbumPaginationAdapter(cursor).fetch(lib, limit)
+    include_items = query_args.include is not None
+
+    # Create pagination links. The "next" link is only present if there
+    # are more albums to fetch.
+    links = Links(self=str(request.url))
+    if page.next_cursor is not None:
+        next_params = {
+            "cursor": page.next_cursor.to_string(),
+            "limit": str(limit),
+        }
+        if include_items:
+            next_params["include"] = "items"
+        links.next = str(request.url.replace(query=urlencode(next_params)))
+
+    data: list[AlbumResource] = []
+    included: list[ItemResource] = []
+    for album in page.data:
+        items = album.items()
+        data.append(to_album_resource(album, items))
+        if include_items:
+            included.extend(to_item_resource(item) for item in items)
+
+    if include_items:
+        return DocumentWithIncluded[list[AlbumResource], ItemResource](
+            data=data,
+            included=included,
+            links=links,
+            meta=Meta(total=page.total),
+        )
+    return DocumentWithIncluded[list[AlbumResource], ItemResource](
+        data=data,
+        links=links,
+        meta=Meta(total=page.total),
+    )
