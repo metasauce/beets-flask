@@ -22,7 +22,7 @@ from ._types import (
     Sort,
 )
 
-items_router = APIRouter(prefix="/items")
+items_router = APIRouter(prefix="/items", tags=["Items"])
 
 
 def to_item_resource(item: BeetsItem) -> ItemResource:

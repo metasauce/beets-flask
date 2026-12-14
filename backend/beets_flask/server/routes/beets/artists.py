@@ -25,7 +25,7 @@ from ._types import (
     Sort,
 )
 
-artists_router = APIRouter(prefix="/artists")
+artists_router = APIRouter(prefix="/artists", tags=["Artists"])
 
 
 def artist_separators() -> list[str]:

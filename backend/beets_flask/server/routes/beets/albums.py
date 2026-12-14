@@ -33,7 +33,7 @@ from ._types import (
 )
 from .items import to_item_resource
 
-albums_router = APIRouter(prefix="/albums")
+albums_router = APIRouter(prefix="/albums", tags=["Albums"])
 
 
 def to_album_resource(album: BeetsAlbum, items: Iterable[BeetsItem]) -> AlbumResource:

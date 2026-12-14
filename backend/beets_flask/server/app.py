@@ -29,9 +29,9 @@ def create_app(config: str | ServerConfig | None = None):
     app = FastAPI(
         lifespan=lifespan,
         default_response_class=JSONResponse,
-        docs_url=None,
+        docs_url="/docs",
         redoc_url=None,
-        openapi_url=None,
+        openapi_url="/openapi.json",
         max_body_size=config.MAX_CONTENT_LENGTH,
     )
     app.state.config = config
