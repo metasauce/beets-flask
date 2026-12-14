@@ -3,7 +3,7 @@
 import json
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING
+lazy from collections.abc import Awaitable, Callable
 
 import aiohttp
 import pytest
@@ -19,9 +19,6 @@ from beets_flask.extensions.providers.file import FileArtSource
 from beets_flask.extensions.providers.musicbrainz import MusicbrainzArtSource
 from beets_flask.extensions.providers.spotify import SpotifyArtSource
 from beets_flask.server.routes.art_preview import make_session
-
-if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
 
 
 class TestArtResult:

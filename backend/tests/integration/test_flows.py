@@ -8,11 +8,12 @@ we want to ensure that everything has a well defined path to follow.
 import pickle
 from abc import ABC
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
 from unittest import mock
 
 import pytest
 from sqlalchemy import delete, func, select
+lazy from sqlalchemy.orm import Session
 
 from beets_flask.config.beets_config import get_config
 from beets_flask.database.models.states import (
@@ -36,15 +37,11 @@ from tests.unit.test_importer.conftest import (
     VALID_PATHS,
     album_path_absolute,
 )
-
-if TYPE_CHECKING:
-    from sqlalchemy.orm import Session
-
-    from beets_flask.importer.session import (
-        CandidateChoice,
-        TaskIdMappingArg,
-    )
-    from beets_flask.server.websocket.status import FolderStatusUpdate
+lazy from beets_flask.importer.session import (
+    CandidateChoice,
+    TaskIdMappingArg,
+)
+lazy from beets_flask.server.websocket.status import FolderStatusUpdate
 
 
 class SendStatusMockMixin(ABC):

@@ -1,15 +1,18 @@
 import asyncio
 from enum import Enum
 from typing import (
-    TYPE_CHECKING,
     Any,
     Literal,
     ParamSpec,
     TypeVar,
 )
+lazy from collections.abc import Awaitable, Callable
 
 from beets.ui import _open_library
 from sqlalchemy import func, select
+lazy from rq.job import Job
+lazy from rq.queue import Queue
+lazy from sqlalchemy.orm import Session
 
 from beets_flask.config import get_config
 from beets_flask.database import db_session_factory
@@ -42,17 +45,9 @@ from beets_flask.server.websocket.status import (
     emit_folder_status,
     send_status_update,
 )
+lazy from beets_flask.importer.types import BeetsDuplicateAction
 
 from .job import ExtraJobMeta, _set_job_meta
-
-if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
-
-    from rq.job import Job
-    from rq.queue import Queue
-    from sqlalchemy.orm import Session
-
-    from beets_flask.importer.types import BeetsDuplicateAction
 
 
 def emit_update_on_job_change(job, connection, result, *args, **kwargs):

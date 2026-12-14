@@ -1,14 +1,12 @@
 import os
-from typing import TYPE_CHECKING, cast
+from typing import cast
+lazy from collections.abc import Callable
 
 import socketio
 from eyconf.validation import ConfigurationError, MultiConfigurationError
 
 from beets_flask.config import get_config
 from beets_flask.logger import log
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 old_on = socketio.AsyncServer.on
 

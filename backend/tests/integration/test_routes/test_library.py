@@ -3,19 +3,17 @@ Currently still requires a beets library with some content in
 the default location of the user.
 """
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
 from unittest import mock
 from urllib.parse import quote_plus
 
 import pytest
+lazy from beets.library import Album
+lazy from httpx import AsyncClient
 
 from beets_flask.config import get_config
 from tests.conftest import beets_lib_album, beets_lib_item
 from tests.mixins.database import IsolatedBeetsLibraryMixin
-
-if TYPE_CHECKING:
-    from beets.library import Album
-    from httpx import AsyncClient
 
 # ----------------------------------- Artist --------------------------------- #
 

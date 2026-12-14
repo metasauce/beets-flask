@@ -12,12 +12,12 @@ Create Date: 2026-11-09 18:33:19.570084
 
 """
 
+
 from typing import TYPE_CHECKING
 
 from alembic import op
 
-if TYPE_CHECKING:
-    from collections.abc import Sequence
+lazy from collections.abc import Sequence
 
 # revision identifiers, used by Alembic.
 revision: str = "37ff7b5e3e3c"

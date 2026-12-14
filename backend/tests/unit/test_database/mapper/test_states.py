@@ -5,7 +5,7 @@ and their database model representations, following the same pattern as test_mat
 """
 
 import pickle
-from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 import pytest
 from beets import importer
@@ -29,11 +29,7 @@ from beets_flask.database.models.states import (
 from beets_flask.importer.states import CandidateState, SessionState, TaskState
 from tests.conftest import beets_lib_item
 from tests.unit.test_database.mapper.test_match import create_beets_album_match
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    from beets_flask.importer.types import BeetsItem
+lazy from beets_flask.importer.types import BeetsItem
 
 # ---------------------------------------------------------------------------
 # Helper: create a minimal BeetsImportTask for testing

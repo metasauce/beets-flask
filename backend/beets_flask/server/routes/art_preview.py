@@ -2,7 +2,6 @@
 
 import asyncio
 from importlib.metadata import version
-from typing import TYPE_CHECKING
 
 import aiohttp
 from fastapi import APIRouter, status
@@ -11,9 +10,7 @@ from starlette.responses import RedirectResponse, Response
 from beets_flask.extensions.providers import ART_SOURCES
 from beets_flask.logger import log
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
-
-if TYPE_CHECKING:
-    from beets_flask.extensions.art import ArtResult
+lazy from beets_flask.extensions.art import ArtResult
 
 art_router = APIRouter(prefix="/art")
 

@@ -6,19 +6,16 @@ for handling.
 
 import functools
 from typing import (
-    TYPE_CHECKING,
     NotRequired,
     ParamSpec,
     TypedDict,
     TypeVar,
 )
+lazy from collections.abc import Awaitable, Callable
 
 from beets_flask import log
 
 from . import sio
-
-if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
 
 
 class WebSocketErrorDict(TypedDict):

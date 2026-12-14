@@ -1,14 +1,11 @@
 import asyncio
-from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 import beets_flask.dir_size as dir_size_module
 from beets_flask.server.routes import inbox as inbox_routes
 from beets_flask.server.routes.library import stats as library_stats
 
 from ...mixins.database import IsolatedDBMixin
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class TestStatsRoutes(IsolatedDBMixin):

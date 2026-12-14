@@ -4,7 +4,7 @@ TODO: Allow to modify metadata or let ppl apply beets changes for a library item
 """
 
 import os
-from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 from beets import util as beets_util
 from fastapi import APIRouter
@@ -13,10 +13,6 @@ from tinytag import TinyTag
 from beets_flask.server.exceptions import IntegrityError, NotFoundError
 
 from ..deps import LibraryDep
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
 
 metadata_router = APIRouter()
 

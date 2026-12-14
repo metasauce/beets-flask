@@ -2,7 +2,8 @@ import asyncio
 import os
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict
+from typing import TypedDict
+lazy from datetime import datetime
 
 from cachetools import Cache
 from fastapi import APIRouter, Body, status
@@ -29,9 +30,6 @@ from beets_flask.watchdog.inbox import (
     get_inbox_folders,
     get_inbox_for_path,
 )
-
-if TYPE_CHECKING:
-    from datetime import datetime
 
 inbox_router = APIRouter(prefix="/inbox")
 

@@ -1,5 +1,6 @@
 from datetime import datetime
-from typing import TYPE_CHECKING, TypeVar
+from typing import TypeVar
+lazy from collections.abc import Sequence
 
 from fastapi import APIRouter, Request, status
 from sqlalchemy import select
@@ -8,9 +9,6 @@ from sqlalchemy.orm import Session
 from beets_flask.database.models.base import Base
 from beets_flask.server.exceptions import InvalidUsageError
 from beets_flask.server.routes.deps import DBSessionDep
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
 
 __all__ = ["ModelAPIRouter"]
 

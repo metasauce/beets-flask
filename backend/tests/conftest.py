@@ -4,7 +4,8 @@ import os
 import pickle
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING
+lazy from collections.abc import Callable, Generator
+lazy from contextlib import _GeneratorContextManager
 
 import pytest
 import yaml
@@ -12,16 +13,10 @@ from beets import autotag
 from beets.autotag import Source
 from beets.autotag import tag_album as _tag_album
 from httpx import ASGITransport, AsyncClient
+lazy from sqlalchemy.orm import Session
 
 from beets_flask.server.app import create_app
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
-    from contextlib import _GeneratorContextManager
-
-    from sqlalchemy.orm import Session
-
-    from beets_flask.importer.types import BeetsLibrary
+lazy from beets_flask.importer.types import BeetsLibrary
 
 log = logging.getLogger(__name__)
 

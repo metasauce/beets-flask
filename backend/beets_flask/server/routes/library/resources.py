@@ -9,7 +9,6 @@ import json
 import os
 from dataclasses import dataclass
 from typing import (
-    TYPE_CHECKING,
     Annotated,
     Any,
     Literal,
@@ -17,6 +16,7 @@ from typing import (
     TypedDict,
     cast,
 )
+lazy from collections.abc import Callable, Sequence
 
 from beets import util as beets_util
 from beets.dbcore import Model, Query
@@ -29,10 +29,6 @@ from beets_flask.logger import log
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
 
 from ..deps import LibraryDep
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
-
 
 resource_router = APIRouter()
 

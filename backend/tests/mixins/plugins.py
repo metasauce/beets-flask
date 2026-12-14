@@ -1,12 +1,10 @@
 from abc import ABC
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
 from unittest import mock
 
 import pytest
 from beets.plugins import send
-
-if TYPE_CHECKING:
-    from beets.events import EventType
+lazy from beets.events import EventType
 
 
 class PluginEventsMixin(ABC):

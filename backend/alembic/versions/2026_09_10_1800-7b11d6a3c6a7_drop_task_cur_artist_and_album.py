@@ -17,13 +17,13 @@ Create Date: 2026-09-10 18:00:04.303442
 """
 
 
+
 import sqlalchemy as sa
 
 from alembic import op
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from collections.abc import Sequence
+lazy from collections.abc import Sequence
 
 # revision identifiers, used by Alembic.
 revision: str = "7b11d6a3c6a7"
