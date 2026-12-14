@@ -43,8 +43,8 @@ class ServerConfig:
 
 class Testing(ServerConfig):
     TESTING = True
-    # Shared-cache in-memory database: every connection sees the same schema and
-    # setup_database pins one connection so it survives the request.
+    # Shared-cache in-memory database; the test fixture pins a connection so it
+    # survives across requests.
     DATABASE_URI = "sqlite:///file:beetsflask-test?mode=memory&cache=shared&uri=true"
 
 
@@ -80,7 +80,7 @@ def init_server_config(input_config: str | ServerConfig | None = None) -> Server
             "prod": DeploymentDocker,
         }
         if isinstance(input_config, str) and input_config not in switch:
-            raise ValueError(f"Invalid config: {config}")
+            raise ValueError(f"Invalid config: {input_config}")
         log.debug(f"Using config: {input_config}")
         # we still have to initalize!
         config = switch[input_config]()
