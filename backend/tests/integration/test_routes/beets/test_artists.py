@@ -1,8 +1,7 @@
 import json
 from datetime import UTC, datetime
 from unittest import mock
-from urllib.parse import parse_qs, quote, urlencode, urlsplit
-lazy from collections.abc import AsyncGenerator
+from urllib.parse import quote
 
 import pytest
 lazy from httpx import AsyncClient
@@ -17,6 +16,11 @@ from beets_flask.server.routes.beets._types import (
     Sort,
 )
 from tests.conftest import beets_id, beets_lib_album, beets_lib_item
+from tests.integration.test_routes.beets.helpers import (
+    bulk_url,
+    cursor_of,
+    walk_pages,
+)
 from tests.mixins.database import IsolatedBeetsLibraryMixin
 lazy from beets_flask.importer.types import BeetsAlbum, BeetsItem, BeetsLibrary
 
@@ -118,13 +122,13 @@ def _ts(seconds: int) -> datetime:
     return datetime.fromtimestamp(seconds, tz=UTC)
 
 
+def _artist_url(artist_name: str) -> str:
+    """Build the URL for a single artist resource."""
+    return f"/api_v1/beets/artists/{quote(artist_name, safe='')}"
+
+
 class TestGetArtist(IsolatedBeetsLibraryMixin):
     """Tests for ``GET /api_v1/beets/artists/<artist_name>``."""
-
-    @staticmethod
-    def _url(artist_name: str) -> str:
-        """Build the URL for a single artist resource."""
-        return f"/api_v1/beets/artists/{quote(artist_name, safe='')}"
 
     @pytest.fixture(scope="class", autouse=True)
     def artists(self, setup_beetslib):  # type: ignore
@@ -133,11 +137,11 @@ class TestGetArtist(IsolatedBeetsLibraryMixin):
 
     async def test_get_artist(self, client: AsyncClient):
         """GET a single artist with its aggregated counts and timestamps."""
-        response = await client.get(self._url("Tool"))
+        response = await client.get(_artist_url("Tool"))
         assert response.status_code == 200
 
         document = Document[ArtistResource].model_validate(response.json())
-        assert document.links.self.endswith(self._url("Tool"))
+        assert document.links.self.endswith(_artist_url("Tool"))
         assert document.data.type == "artist"
         assert document.data.id == "Tool"
 
@@ -153,7 +157,7 @@ class TestGetArtist(IsolatedBeetsLibraryMixin):
     @pytest.mark.parametrize("artist_name", ["Foo", "Bar", "Baz"])
     async def test_get_split_artist(self, client: AsyncClient, artist_name: str):
         """GET a single artist that only exists as part of a combined name."""
-        response = await client.get(self._url(artist_name))
+        response = await client.get(_artist_url(artist_name))
         assert response.status_code == 200
 
         document = Document[ArtistResource].model_validate(response.json())
@@ -163,7 +167,7 @@ class TestGetArtist(IsolatedBeetsLibraryMixin):
 
     async def test_get_artist_without_items(self, client: AsyncClient):
         """An album-only artist has ``item_count`` zero and no item timestamps."""
-        response = await client.get(self._url("Solo Album"))
+        response = await client.get(_artist_url("Solo Album"))
         assert response.status_code == 200
 
         attributes = (
@@ -177,7 +181,7 @@ class TestGetArtist(IsolatedBeetsLibraryMixin):
 
     async def test_get_artist_without_albums(self, client: AsyncClient):
         """An item-only artist has ``album_count`` zero and no album timestamps."""
-        response = await client.get(self._url("Solo"))
+        response = await client.get(_artist_url("Solo"))
         assert response.status_code == 200
 
         attributes = (
@@ -191,7 +195,7 @@ class TestGetArtist(IsolatedBeetsLibraryMixin):
 
     async def test_get_artist_not_found(self, client: AsyncClient):
         """GET a non-existent artist -> 404."""
-        response = await client.get(self._url("No Such Artist"))
+        response = await client.get(_artist_url("No Such Artist"))
         assert response.status_code == 404
 
         data = response.json()
@@ -200,7 +204,7 @@ class TestGetArtist(IsolatedBeetsLibraryMixin):
 
     async def test_multi_value_takes_precedence(self, client: AsyncClient):
         """When present, the multi-value field wins over the scalar field."""
-        response = await client.get(self._url("Foo; Bar,Baz"))
+        response = await client.get(_artist_url("Foo; Bar,Baz"))
         assert response.status_code == 404
 
     async def test_scalar_separators_split(self, client: AsyncClient):
@@ -209,14 +213,14 @@ class TestGetArtist(IsolatedBeetsLibraryMixin):
         self.beets_lib.add(beets_lib_item(title="Split", artist="A, B"))
 
         for name in ("A", "B"):
-            response = await client.get(self._url(name))
+            response = await client.get(_artist_url(name))
             assert response.status_code == 200
             document = Document[ArtistResource].model_validate(response.json())
             assert document.data.id == name
             assert document.data.attributes.item_count == 1
 
         # The unsplit combined name is not an artist.
-        response = await client.get(self._url("A, B"))
+        response = await client.get(_artist_url("A, B"))
         assert response.status_code == 404
 
     async def test_separators_can_be_disabled(self, client: AsyncClient):
@@ -227,12 +231,12 @@ class TestGetArtist(IsolatedBeetsLibraryMixin):
             "beets_flask.server.routes.beets.artists.artist_separators",
             lambda: [],
         ):
-            response = await client.get(self._url("C & D"))
+            response = await client.get(_artist_url("C & D"))
             assert response.status_code == 200
             document = Document[ArtistResource].model_validate(response.json())
 
             # Without separators the parts are not artists of their own.
-            response = await client.get(self._url("C"))
+            response = await client.get(_artist_url("C"))
             assert response.status_code == 404
 
         assert document.data.id == "C & D"
@@ -243,46 +247,8 @@ class BulkGetArtistsBase(IsolatedBeetsLibraryMixin):
     """Shared helpers of the bulk artist endpoint tests."""
 
     @staticmethod
-    def _url(**params: object) -> str:
-        """Build the URL of the bulk artists endpoint from query params."""
-        query = urlencode(params, doseq=True)
-        return "/api_v1/beets/artists/" + (f"?{query}" if query else "")
-
-    @staticmethod
     def _names(document: Document[list[ArtistResource]]) -> list[str]:
         return [resource.attributes.artist for resource in document.data]
-
-    @staticmethod
-    def _next_url(document: Document[list[ArtistResource]]) -> str | None:
-        """Path+query of the typed ``links.next``, or ``None`` on the last page."""
-        if document.links is None or document.links.next is None:
-            return None
-        url = urlsplit(document.links.next)
-        return url.path + "?" + url.query
-
-    @staticmethod
-    def _cursor_of(document: Document[list[ArtistResource]]) -> str:
-        """The ``cursor`` query param of the typed ``links.next``."""
-        assert document.links is not None and document.links.next is not None
-        return parse_qs(urlsplit(document.links.next).query)["cursor"][0]
-
-    async def _walk(
-        self, client: AsyncClient, expected_total: int, **params: object
-    ) -> AsyncGenerator[Document[list[ArtistResource]]]:
-        """Walk ``links.next`` until exhausted, yielding each page's document."""
-        url = self._url(**params)
-        while url is not None:
-            response = await client.get(url)
-            assert response.status_code == 200
-            document = Document[list[ArtistResource]].model_validate(response.json())
-            assert (
-                isinstance(document.meta, Meta)
-                and document.meta.total == expected_total
-            )
-            assert document.links is not None and document.links.self
-
-            yield document
-            url = self._next_url(document)
 
 
 class TestGetArtists(BulkGetArtistsBase):
@@ -295,7 +261,7 @@ class TestGetArtists(BulkGetArtistsBase):
 
     async def test_get_artists(self, client: AsyncClient):
         """A bare request returns all artists, sorted by name."""
-        response = await client.get(self._url())
+        response = await client.get(bulk_url("artists"))
         assert response.status_code == 200
 
         document = Document[list[ArtistResource]].model_validate(response.json())
@@ -310,7 +276,7 @@ class TestGetArtists(BulkGetArtistsBase):
 
         Ties are broken by the artist name, descending as well.
         """
-        response = await client.get(self._url(sort="-item_count"))
+        response = await client.get(bulk_url("artists", sort="-item_count"))
         assert response.status_code == 200
 
         document = Document[list[ArtistResource]].model_validate(response.json())
@@ -329,8 +295,11 @@ class TestGetArtists(BulkGetArtistsBase):
         """Walking ``links.next`` yields every artist exactly once, in sort order."""
         names = [
             name
-            async for document in self._walk(
-                client, expected_total=len(_EXPECTED_ARTISTS), sort=sort, limit=2
+            async for document in walk_pages(
+                client,
+                bulk_url("artists", sort=sort, limit=2),
+                expected_total=len(_EXPECTED_ARTISTS),
+                model=Document[list[ArtistResource]],
             )
             for name in self._names(document)
         ]
@@ -362,17 +331,17 @@ class TestGetArtists(BulkGetArtistsBase):
         self, client: AsyncClient, params: dict[str, object]
     ):
         """Malformed query parameters -> 422."""
-        response = await client.get(self._url(**params))
+        response = await client.get(bulk_url("artists", **params))
         assert response.status_code == 422
 
     async def test_get_artists_cursor_exclusive(self, client: AsyncClient):
         """A cursor cannot be combined with ``sort``."""
-        response = await client.get(self._url(limit=1))
+        response = await client.get(bulk_url("artists", limit=1))
         assert response.status_code == 200
         document = Document[list[ArtistResource]].model_validate(response.json())
-        cursor = self._cursor_of(document)
+        cursor = cursor_of(document)
 
-        response = await client.get(self._url(cursor=cursor, sort="artist"))
+        response = await client.get(bulk_url("artists", cursor=cursor, sort="artist"))
         assert response.status_code == 422
 
     async def test_get_artists_unknown_cursor_field(self, client: AsyncClient):
@@ -387,12 +356,12 @@ class TestGetArtists(BulkGetArtistsBase):
         data["sort"]["field"] = "path"
         forged = Cursor._b64encode(json.dumps(data, separators=(",", ":")).encode())
 
-        response = await client.get(self._url(cursor=forged))
+        response = await client.get(bulk_url("artists", cursor=forged))
         assert response.status_code == 422
 
 
 class TestGetArtistsEmpty(IsolatedBeetsLibraryMixin):
-    """The artist endpoints on an empty library (zero-size numpy arrays)."""
+    """The artist endpoints on an empty library."""
 
     async def test_get_artists_empty(self, client: AsyncClient):
         """An empty library yields an empty artist list, not an error."""
@@ -422,7 +391,7 @@ class TestGetArtistsCache(BulkGetArtistsBase):
         before = artists_module._all_artists.cache_info()
 
         for _ in range(2):
-            response = await client.get(self._url())
+            response = await client.get(bulk_url("artists"))
             assert response.status_code == 200
 
         after = artists_module._all_artists.cache_info()
@@ -434,13 +403,13 @@ class TestGetArtistsCache(BulkGetArtistsBase):
         artists_module._all_artists.cache_clear()
         before = artists_module._all_artists.cache_info()
 
-        response = await client.get(self._url())
+        response = await client.get(bulk_url("artists"))
         document = Document[list[ArtistResource]].model_validate(response.json())
         assert "New Artist" not in self._names(document)
 
         self.beets_lib.add(beets_lib_item(title="New", artist="New Artist"))
 
-        response = await client.get(self._url())
+        response = await client.get(bulk_url("artists"))
         document = Document[list[ArtistResource]].model_validate(response.json())
         assert "New Artist" in self._names(document)
         assert artists_module._all_artists.cache_info().misses - before.misses == 2

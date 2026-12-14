@@ -1,16 +1,16 @@
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal
 from urllib.parse import urlencode
 lazy from collections.abc import Iterable
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, BeforeValidator, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, Field
 
 from beets_flask.importer.types import BeetsAlbum
 from beets_flask.server.exceptions import NotFoundError
 from beets_flask.server.routes.beets._pagination import AlbumPaginationAdapter
-from beets_flask.server.routes.beets._query import build_filter_query
+from beets_flask.server.routes.beets._query import build_write_filter_query
 lazy from beets_flask.importer.types import BeetsItem
-lazy from beets_flask.server.routes.deps import LibraryDep
+lazy from beets_flask.server.routes.deps import LibraryDep, WritableLibraryDep
 
 from ...jsonapi import (
     DocumentWithIncluded,
@@ -24,9 +24,12 @@ from ._types import (
     AlbumRelationships,
     AlbumResource,
     AlbumSortField,
+    BulkDeleteQueryParams,
     BulkFilterQueryParams,
     BulkResult,
     Cursor,
+    CursorQueryParams,
+    DeleteQueryParams,
     Direction,
     ItemResource,
     Sort,
@@ -112,6 +115,7 @@ def patch_album(
     data: AlbumAttributes,
     request: Request,
     lib: LibraryDep,
+    _writable: WritableLibraryDep,
     query_args: Annotated[GetQueryParams, Query()],
 ) -> DocumentWithIncluded[AlbumResource, ItemResource]:
     """Patch album.
@@ -141,15 +145,6 @@ def patch_album(
     return DocumentWithIncluded[AlbumResource, ItemResource](data=resource, links=links)
 
 
-class DeleteQueryParams(BaseModel):
-    delete_files: Annotated[
-        bool,
-        Field(
-            description="Also delete the album's files from disk",
-        ),
-    ] = False
-
-
 @albums_router.delete(
     "/{album_id}", response_model=DocumentWithIncluded[AlbumResource, ItemResource]
 )
@@ -157,6 +152,7 @@ def delete_album(
     album_id: int,
     request: Request,
     lib: LibraryDep,
+    _writable: WritableLibraryDep,
     query_args: Annotated[DeleteQueryParams, Query()],
 ) -> DocumentWithIncluded[AlbumResource, ItemResource]:
     """Delete album.
@@ -179,7 +175,7 @@ def delete_album(
 # ----------------------------------- Bulk ----------------------------------- #
 
 
-class BulkGetQueryParams(BulkFilterQueryParams):
+class BulkGetQueryParams(CursorQueryParams, BulkFilterQueryParams):
     """Query params of the albums bulk endpoint.
 
     ``cursor`` is mutually exclusive with ``sort``/the filters; ``include``
@@ -223,43 +219,10 @@ class BulkGetQueryParams(BulkFilterQueryParams):
         ),
     ] = None
 
-    limit: Annotated[
-        int,
-        Field(description="Page size min 1, max 1000.", ge=1, le=1000),
-    ] = 100
-
-    @model_validator(mode="after")
-    def _cursor_is_exclusive(self) -> Self:
-        """Cursor tokens are self-contained; reject combined filter/sort args."""
-        if self.cursor and self.model_fields_set & {
-            "filter_query",
-            "filter_ids",
-            "sort",
-        }:
-            raise ValueError(
-                "cursor cannot be combined with filter_query, filter_ids or sort"
-            )
-        return self
-
-    def to_cursor(self) -> Cursor[Sort[AlbumSortField]]:
-        """Derive the page's cursor from the query params.
-
-        Follow-up pages carry a decoded, self-contained ``cursor``; for the
-        first page the cursor is built from ``sort`` (default ``-added``)
-        and the filters.
-        """
-        if self.cursor is not None:
-            return self.cursor
-
-        # Default: newest first (``-added``).
-        sort = self.sort or Sort[AlbumSortField](
-            field=AlbumSortField.ADDED, direction=Direction.DESC
-        )
-        return Cursor(
-            sort=sort,
-            filter_query=self.filter_query,
-            filter_ids=self.filter_ids,
-        )
+    # Default: newest first (``-added``).
+    default_sort: ClassVar[Sort[AlbumSortField]] = Sort[AlbumSortField](
+        field=AlbumSortField.ADDED, direction=Direction.DESC
+    )
 
 
 @albums_router.get(
@@ -324,6 +287,7 @@ def get_albums(
 def patch_albums(
     data: AlbumAttributes,
     lib: LibraryDep,
+    _writable: WritableLibraryDep,
     query_args: Annotated[BulkFilterQueryParams, Query()],
 ) -> BulkResult:
     """Patch albums (bulk).
@@ -332,10 +296,12 @@ def patch_albums(
     applied to the beets library and to the files' metadata if applicable.
     Attributes that are not present in the body are left unchanged; an explicit ``null``
     clears the field.
+
+    At least one of ``filter_query`` or ``filter_ids`` is required.
     """
 
     update_data = data.patch_data()
-    query = build_filter_query(
+    query = build_write_filter_query(
         query_args.filter_query, query_args.filter_ids, BeetsAlbum
     )
 
@@ -350,18 +316,10 @@ def patch_albums(
     return BulkResult(meta=Meta(total=total))
 
 
-class BulkDeleteQueryParams(BulkFilterQueryParams):
-    delete_files: Annotated[
-        bool,
-        Field(
-            description="Also delete the album's files on disk",
-        ),
-    ] = False
-
-
 @albums_router.delete("/", response_model=BulkResult)
 def delete_albums(
     lib: LibraryDep,
+    _writable: WritableLibraryDep,
     query_args: Annotated[BulkDeleteQueryParams, Query()],
 ) -> BulkResult:
     """Delete albums (bulk).
@@ -369,9 +327,11 @@ def delete_albums(
     Delete all albums matching the given filters, together with all of
     their items. Pass ``delete_files=true`` to also remove the items'
     files from disk.
+
+    At least one of ``filter_query`` or ``filter_ids`` is required.
     """
 
-    query = build_filter_query(
+    query = build_write_filter_query(
         query_args.filter_query, query_args.filter_ids, BeetsAlbum
     )
 

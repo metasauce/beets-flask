@@ -5,6 +5,7 @@
  */
 export type File = FileSystemItem;
 
+
 export interface SerializedSessionState {
     id: string;
     created_at: Date;
@@ -33,11 +34,7 @@ export interface ResourceIdentifier<T extends string = string> {
     id: string;
 }
 
-export interface Resource<
-    A extends Base = Base,
-    T extends string = string,
-    Rel extends Base | null = Base | null,
-> {
+export interface Resource<A extends Base = Base, T extends string = string, Rel extends Base | null = Base | null> {
     type: T;
     id: string;
     attributes: A;
@@ -49,7 +46,7 @@ export interface Relationship<T extends string = string> {
 }
 
 export interface MusicInfo {
-    type: 'album' | 'item' | 'track';
+    type: "album" | "item" | "track";
     artist: null | string;
     album: null | string;
     data_url: null | string;
@@ -89,7 +86,7 @@ export interface JobStatusUpdate {
     num_jobs: number;
     job_metas: Array<JobMeta>;
     exc: SerializedException | null;
-    event: 'job_status_update';
+    event: "job_status_update";
 }
 
 export interface InboxStats {
@@ -107,7 +104,7 @@ export interface FolderStatusUpdate {
     hash: string;
     status: FolderStatus;
     exc: SerializedException | null;
-    event: 'folder_status_update';
+    event: "folder_status_update";
 }
 
 export interface Folder extends FileSystemItem {
@@ -116,21 +113,10 @@ export interface Folder extends FileSystemItem {
 
 export interface FileSystemUpdate {
     exc: SerializedException | null;
-    event: 'file_system_update';
+    event: "file_system_update";
 }
 
-export interface DocumentWithIncluded<
-    D extends
-        | Array<Resource<unknown, unknown, unknown>>
-        | Resource<unknown, unknown, unknown> =
-        | Array<Resource<unknown, unknown, unknown>>
-        | Resource<unknown, unknown, unknown>,
-    I extends Resource<unknown, unknown, unknown> = Resource<
-        unknown,
-        unknown,
-        unknown
-    >,
-> extends Document<D> {
+export interface DocumentWithIncluded<D extends Array<Resource<unknown, unknown, unknown>> | Resource<unknown, unknown, unknown> = Array<Resource<unknown, unknown, unknown>> | Resource<unknown, unknown, unknown>, I extends Resource<unknown, unknown, unknown> = Resource<unknown, unknown, unknown>> extends Document<D> {
     included: Array<I> | null;
 }
 
@@ -139,13 +125,7 @@ export interface Links {
     next: null | string;
 }
 
-export interface Document<
-    D extends
-        | Array<Resource<unknown, unknown, unknown>>
-        | Resource<unknown, unknown, unknown> =
-        | Array<Resource<unknown, unknown, unknown>>
-        | Resource<unknown, unknown, unknown>,
-> {
+export interface Document<D extends Array<Resource<unknown, unknown, unknown>> | Resource<unknown, unknown, unknown> = Array<Resource<unknown, unknown, unknown>> | Resource<unknown, unknown, unknown>> {
     data: D;
     links: Links;
     meta: Meta | null;
@@ -166,9 +146,9 @@ export interface ImportDuplicateKeys {
 }
 
 export interface ImportSection {
-    duplicate_action: 'ask' | 'keep' | 'merge' | 'remove' | 'skip';
-    move: 'False';
-    copy: 'True';
+    duplicate_action: "ask" | "keep" | "merge" | "remove" | "skip";
+    move: "False";
+    copy: "True";
     duplicate_keys: ImportDuplicateKeys;
 }
 
@@ -192,7 +172,7 @@ export interface LibrarySectionSchema {
 }
 
 export interface InboxSectionSchema {
-    ignore: '_use_beets_ignore' | Array<string>;
+    ignore: "_use_beets_ignore" | Array<string>;
     debounce_before_autotag: number;
     temp_dir: string;
     folders: Record<string, InboxFolderSchema>;
@@ -205,7 +185,8 @@ export interface BeetsFlaskSchema {
     num_preview_workers: number;
 }
 
-export interface Base {}
+export interface Base {
+}
 
 export interface Archive extends FileSystemItem {
     is_album: boolean;
@@ -295,7 +276,7 @@ export interface InboxFolderSchema {
     path: string;
     name: string;
     auto_threshold: null | number;
-    autotag: 'auto' | 'bootleg' | 'off' | 'preview';
+    autotag: "auto" | "bootleg" | "off" | "preview";
 }
 
 export interface Meta {
@@ -361,7 +342,7 @@ export interface ArtistAttributes {
 }
 
 export interface AlbumRelationships {
-    items: Relationship<'item'>;
+    items: Relationship<"item">;
 }
 
 export interface AlbumAttributes {
@@ -389,7 +370,7 @@ export interface ItemInfo extends MusicInfo {
 }
 
 export interface FileSystemItem {
-    type: 'archive' | 'directory' | 'file';
+    type: "archive" | "directory" | "file";
     full_path: string;
     hash: string;
     is_album: boolean;
@@ -411,3 +392,4 @@ export interface AlbumInfo extends MusicInfo {
     catalognum: null | string;
     albumdisambig: null | string;
 }
+

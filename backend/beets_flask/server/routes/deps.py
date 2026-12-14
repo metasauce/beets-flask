@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from beets_flask.config import get_config
 from beets_flask.database import db_session_factory
+from beets_flask.server.exceptions import InvalidUsageError
 
 
 def get_library() -> Iterator[Library]:
@@ -19,6 +20,12 @@ def get_library() -> Iterator[Library]:
         yield lib
     finally:
         lib._close()
+
+
+def require_writable_library() -> None:
+    """Reject write requests while the library is configured read-only."""
+    if get_config().data.gui.library.readonly:
+        raise InvalidUsageError("Library is read-only")
 
 
 def get_db_session() -> Iterator[Session]:
@@ -32,3 +39,6 @@ DBSessionDep = Annotated[Session, Depends(get_db_session)]
 
 LibraryDep = Annotated[Library, Depends(get_library)]
 """Beets library of this instance, opened once per request."""
+
+WritableLibraryDep = Annotated[None, Depends(require_writable_library)]
+"""Dependency of the write endpoints; rejects a read-only library."""

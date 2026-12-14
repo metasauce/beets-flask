@@ -1,12 +1,11 @@
 import json
 import os
 from typing import ClassVar
-from urllib.parse import parse_qs, urlencode, urlsplit
-lazy from collections.abc import AsyncGenerator
 
 import pytest
 lazy from httpx import AsyncClient
 
+from beets_flask.config import get_config
 from beets_flask.server.jsonapi import Document, Meta
 from beets_flask.server.routes.beets._types import (
     BulkResult,
@@ -17,19 +16,26 @@ from beets_flask.server.routes.beets._types import (
     Sort,
 )
 from tests.conftest import beets_id, beets_lib_album, beets_lib_item
+from tests.integration.test_routes.beets.helpers import (
+    bulk_url,
+    cursor_of,
+    walk_pages,
+)
 from tests.mixins.database import IsolatedBeetsLibraryMixin
 lazy from beets_flask.importer.types import BeetsAlbum, BeetsItem
+
+
+def _item_url(item_id: int, delete_files: bool = False) -> str:
+    """Build the URL for a single item resource."""
+    return f"/api_v1/beets/items/{item_id}" + (
+        "?delete_files=true" if delete_files else ""
+    )
 
 
 class TestGetItem(IsolatedBeetsLibraryMixin):
     """Tests for ``GET /api_v1/beets/items/<item_id>``."""
 
     _items: ClassVar[dict[str, BeetsItem]] = {}
-
-    @staticmethod
-    def _url(item_id: int) -> str:
-        """Build the URL for a single item resource."""
-        return f"/api_v1/beets/items/{item_id}"
 
     @pytest.fixture(scope="class", autouse=True)
     def items(self, setup_beetslib):  # type: ignore
@@ -43,15 +49,15 @@ class TestGetItem(IsolatedBeetsLibraryMixin):
         item = self.beets_lib.get_item(beets_id(self._items["a"]))
         assert item is not None
 
-        response = await client.get(self._url(beets_id(item)))
+        response = await client.get(_item_url(beets_id(item)))
         assert response.status_code == 200
 
         document = Document[ItemResource].model_validate(response.json())
-        assert document.links.self.endswith(self._url(beets_id(item)))
+        assert document.links.self.endswith(_item_url(beets_id(item)))
 
     async def test_get_item_not_found(self, client: AsyncClient):
         """GET a non-existent item -> 404."""
-        response = await client.get(self._url(999999))
+        response = await client.get(_item_url(999999))
         assert response.status_code == 404
 
         data = response.json()
@@ -63,11 +69,6 @@ class TestPatchItem(IsolatedBeetsLibraryMixin):
     """Tests for ``PATCH /api_v1/beets/items/<item_id>``."""
 
     _items: ClassVar[dict[str, BeetsItem]] = {}
-
-    @staticmethod
-    def _url(item_id: int) -> str:
-        """Build the URL for a single item resource."""
-        return f"/api_v1/beets/items/{item_id}"
 
     @pytest.fixture(scope="class", autouse=True)
     def items(self, setup_beetslib):  # type: ignore
@@ -93,7 +94,7 @@ class TestPatchItem(IsolatedBeetsLibraryMixin):
         item_id = beets_id(self._items["a"])
         updates = {"title": "Item A Updated", "artist": "Artist One Updated"}
 
-        response = await client.patch(self._url(item_id), json=updates)
+        response = await client.patch(_item_url(item_id), json=updates)
         assert response.status_code == 200
 
         document = Document[ItemResource].model_validate(response.json())
@@ -109,7 +110,7 @@ class TestPatchItem(IsolatedBeetsLibraryMixin):
         """PATCH only the given attributes; absent ones are left unchanged."""
         item_id = beets_id(self._items["b"])
 
-        response = await client.patch(self._url(item_id), json={"title": "Item B2"})
+        response = await client.patch(_item_url(item_id), json={"title": "Item B2"})
         assert response.status_code == 200
 
         document = Document[ItemResource].model_validate(response.json())
@@ -130,7 +131,7 @@ class TestPatchItem(IsolatedBeetsLibraryMixin):
         """
         item_id = beets_id(self._items["c"])
 
-        response = await client.patch(self._url(item_id), json={"title": None})
+        response = await client.patch(_item_url(item_id), json={"title": None})
         assert response.status_code == 200
 
         document = Document[ItemResource].model_validate(response.json())
@@ -147,7 +148,7 @@ class TestPatchItem(IsolatedBeetsLibraryMixin):
 
     async def test_patch_item_no_attributes(self, client: AsyncClient):
         """PATCH without any attributes -> 400."""
-        response = await client.patch(self._url(beets_id(self._items["a"])), json={})
+        response = await client.patch(_item_url(beets_id(self._items["a"])), json={})
         assert response.status_code == 400
 
         data = response.json()
@@ -155,7 +156,7 @@ class TestPatchItem(IsolatedBeetsLibraryMixin):
 
     async def test_patch_item_not_found(self, client: AsyncClient):
         """PATCH a non-existent item -> 404."""
-        response = await client.patch(self._url(999999), json={"title": "Item X"})
+        response = await client.patch(_item_url(999999), json={"title": "Item X"})
         assert response.status_code == 404
 
         data = response.json()
@@ -168,13 +169,6 @@ class TestDeleteItem(IsolatedBeetsLibraryMixin):
 
     _items: ClassVar[dict[str, BeetsItem]] = {}
     _albums: ClassVar[dict[str, BeetsAlbum]] = {}
-
-    @staticmethod
-    def _url(item_id: int, delete_file: bool | None = None) -> str:
-        """Build the URL for a single item resource."""
-        return f"/api_v1/beets/items/{item_id}" + (
-            "?delete_file=true" if delete_file else ""
-        )
 
     @pytest.fixture(scope="class", autouse=True)
     def items(self, setup_beetslib):  # type: ignore
@@ -202,7 +196,7 @@ class TestDeleteItem(IsolatedBeetsLibraryMixin):
         """DELETE removes the item from the library."""
         item_id = beets_id(self._items["a"])
 
-        response = await client.delete(self._url(item_id))
+        response = await client.delete(_item_url(item_id))
         assert response.status_code == 200
 
         # The response carries the item as it was before the deletion.
@@ -217,7 +211,7 @@ class TestDeleteItem(IsolatedBeetsLibraryMixin):
         album = self._albums["solo"]
         item_id = beets_id(self._items["c"])
 
-        response = await client.delete(self._url(item_id))
+        response = await client.delete(_item_url(item_id))
         assert response.status_code == 200
 
         assert self.beets_lib.get_item(item_id) is None
@@ -225,13 +219,13 @@ class TestDeleteItem(IsolatedBeetsLibraryMixin):
             "Album was not removed"
         )
 
-    async def test_delete_item_delete_file(self, client: AsyncClient):
-        """DELETE with ``delete_file=true`` also removes the file from disk."""
+    async def test_delete_item_delete_files(self, client: AsyncClient):
+        """DELETE with ``delete_files=true`` also removes the file from disk."""
         item = self._items["b"]
         item_path = os.fsdecode(item.path)
         assert os.path.exists(item_path)
 
-        response = await client.delete(self._url(beets_id(item), delete_file=True))
+        response = await client.delete(_item_url(beets_id(item), delete_files=True))
         assert response.status_code == 200
 
         assert self.beets_lib.get_item(beets_id(item)) is None
@@ -239,7 +233,7 @@ class TestDeleteItem(IsolatedBeetsLibraryMixin):
 
     async def test_delete_item_not_found(self, client: AsyncClient):
         """DELETE a non-existent item -> 404."""
-        response = await client.delete(self._url(999999))
+        response = await client.delete(_item_url(999999))
         assert response.status_code == 404
 
         data = response.json()
@@ -253,32 +247,12 @@ class TestGetItems(IsolatedBeetsLibraryMixin):
     _items: ClassVar[dict[str, BeetsItem]] = {}
 
     @staticmethod
-    def _url(**params: object) -> str:
-        """Build the URL of the bulk items endpoint from query params."""
-        query = urlencode(params, doseq=True)
-        return "/api_v1/beets/items/" + (f"?{query}" if query else "")
-
-    @staticmethod
     def _titles(document: Document[list[ItemResource]]) -> list[str]:
         return [
             title
             for resource in document.data
             if (title := resource.attributes.title) is not None
         ]
-
-    @staticmethod
-    def _next_url(document: Document[list[ItemResource]]) -> str | None:
-        """Path+query of the typed ``links.next``, or ``None`` on the last page."""
-        if document.links is None or document.links.next is None:
-            return None
-        url = urlsplit(document.links.next)
-        return url.path + "?" + url.query
-
-    @staticmethod
-    def _cursor_of(document: Document[list[ItemResource]]) -> str:
-        """The ``cursor`` query param of the typed ``links.next``."""
-        assert document.links is not None and document.links.next is not None
-        return parse_qs(urlsplit(document.links.next).query)["cursor"][0]
 
     @pytest.fixture(scope="class", autouse=True)
     def items(self, setup_beetslib) -> dict[str, BeetsItem]:
@@ -308,30 +282,6 @@ class TestGetItems(IsolatedBeetsLibraryMixin):
         )
         return self._items
 
-    async def _walk(
-        self, client: AsyncClient, expected_total: int, **params: object
-    ) -> AsyncGenerator[Document[list[ItemResource]]]:
-        """Walk ``links.next`` until exhausted, yielding each page's document.
-
-        Asserts on every page: valid document, stable ``meta.total`` and a
-        present ``links.self``. Termination proves that ``links.next`` is
-        absent on the last page and that the next links echo the page size
-        (otherwise the walk would never terminate or would skip rows).
-        """
-        url = self._url(**params)
-        while url is not None:
-            response = await client.get(url)
-            assert response.status_code == 200
-            document = Document[list[ItemResource]].model_validate(response.json())
-            assert (
-                isinstance(document.meta, Meta)
-                and document.meta.total == expected_total
-            )
-            assert document.links is not None and document.links.self
-
-            yield document
-            url = self._next_url(document)
-
     @pytest.mark.parametrize(
         "sort, expected",
         [
@@ -348,8 +298,11 @@ class TestGetItems(IsolatedBeetsLibraryMixin):
         """Walking ``links.next`` yields every item exactly once, in sort order."""
         titles = [
             title
-            async for document in self._walk(
-                client, expected_total=5, sort=sort, limit=2
+            async for document in walk_pages(
+                client,
+                bulk_url("items", sort=sort, limit=2),
+                expected_total=5,
+                model=Document[list[ItemResource]],
             )
             for title in self._titles(document)
         ]
@@ -359,12 +312,11 @@ class TestGetItems(IsolatedBeetsLibraryMixin):
         """Pages after the first keep the filters of the original request."""
         titles = [
             title
-            async for document in self._walk(
+            async for document in walk_pages(
                 client,
+                bulk_url("items", sort="year", limit=2, filter_query="artist:Tool"),
                 expected_total=3,
-                sort="year",
-                limit=2,
-                filter_query="artist:Tool",
+                model=Document[list[ItemResource]],
             )
             for title in self._titles(document)
         ]
@@ -372,7 +324,7 @@ class TestGetItems(IsolatedBeetsLibraryMixin):
 
     async def test_get_items_bare_request(self, client: AsyncClient):
         """A bare request applies the defaults (``-added``, limit 100)."""
-        response = await client.get(self._url())
+        response = await client.get(bulk_url("items"))
         assert response.status_code == 200
 
         document = Document[list[ItemResource]].model_validate(response.json())
@@ -390,7 +342,9 @@ class TestGetItems(IsolatedBeetsLibraryMixin):
     async def test_get_items_filter_ids(self, client: AsyncClient):
         """``filter_ids`` selects explicit items, even if some ids are unknown."""
         known = beets_id(self._items["tool_a"])
-        response = await client.get(self._url(filter_ids=[known, 999999], sort="year"))
+        response = await client.get(
+            bulk_url("items", filter_ids=[known, 999999], sort="year")
+        )
         assert response.status_code == 200
 
         document = Document[list[ItemResource]].model_validate(response.json())
@@ -399,7 +353,9 @@ class TestGetItems(IsolatedBeetsLibraryMixin):
 
     async def test_get_items_no_match(self, client: AsyncClient):
         """Filters matching nothing return an empty first and last page."""
-        response = await client.get(self._url(filter_query="artist:NoSuchArtist"))
+        response = await client.get(
+            bulk_url("items", filter_query="artist:NoSuchArtist")
+        )
         assert response.status_code == 200
 
         document = Document[list[ItemResource]].model_validate(response.json())
@@ -433,7 +389,7 @@ class TestGetItems(IsolatedBeetsLibraryMixin):
         expected_status: int,
     ):
         """Malformed query parameters are rejected by FastAPI or the query parser."""
-        response = await client.get(self._url(**params))
+        response = await client.get(bulk_url("items", **params))
         assert response.status_code == expected_status
 
     @pytest.mark.parametrize(
@@ -448,12 +404,12 @@ class TestGetItems(IsolatedBeetsLibraryMixin):
         self, client: AsyncClient, extra: dict[str, object]
     ):
         """A cursor cannot be combined with ``sort`` or the filters."""
-        response = await client.get(self._url(limit=1))
+        response = await client.get(bulk_url("items", limit=1))
         assert response.status_code == 200
         document = Document[list[ItemResource]].model_validate(response.json())
-        cursor = self._cursor_of(document)
+        cursor = cursor_of(document)
 
-        response = await client.get(self._url(cursor=cursor, **extra))
+        response = await client.get(bulk_url("items", cursor=cursor, **extra))
         assert response.status_code == 422
 
     async def test_get_items_unknown_cursor_field(self, client: AsyncClient):
@@ -466,7 +422,7 @@ class TestGetItems(IsolatedBeetsLibraryMixin):
         data["sort"]["field"] = "path"
         forged = Cursor._b64encode(json.dumps(data, separators=(",", ":")).encode())
 
-        response = await client.get(self._url(cursor=forged))
+        response = await client.get(bulk_url("items", cursor=forged))
         assert response.status_code == 422
 
 
@@ -474,12 +430,6 @@ class TestPatchItems(IsolatedBeetsLibraryMixin):
     """Tests for ``PATCH /api_v1/beets/items/`` (bulk)."""
 
     _items: ClassVar[dict[str, BeetsItem]] = {}
-
-    @staticmethod
-    def _url(**params: object) -> str:
-        """Build the URL of the bulk items endpoint from query params."""
-        query = urlencode(params, doseq=True)
-        return "/api_v1/beets/items/" + (f"?{query}" if query else "")
 
     @pytest.fixture(scope="class", autouse=True)
     def items(self, setup_beetslib) -> dict[str, BeetsItem]:
@@ -499,7 +449,7 @@ class TestPatchItems(IsolatedBeetsLibraryMixin):
     async def test_patch_items_by_query(self, client: AsyncClient):
         """PATCH updates all items matching ``filter_query``."""
         response = await client.patch(
-            self._url(filter_query="artist:Tool"), json={"artist": "Tool 2"}
+            bulk_url("items", filter_query="artist:Tool"), json={"artist": "Tool 2"}
         )
         assert response.status_code == 200
         assert BulkResult.model_validate(response.json()).meta.total == 3
@@ -517,7 +467,7 @@ class TestPatchItems(IsolatedBeetsLibraryMixin):
         """PATCH updates only the items named by ``filter_ids``."""
         ids = [self._items["tool_a"].id, self._items["radio_d"].id]
         response = await client.patch(
-            self._url(filter_ids=ids), json={"title": "Renamed"}
+            bulk_url("items", filter_ids=ids), json={"title": "Renamed"}
         )
         assert response.status_code == 200
         assert BulkResult.model_validate(response.json()).meta.total == 2
@@ -533,7 +483,8 @@ class TestPatchItems(IsolatedBeetsLibraryMixin):
     async def test_patch_items_no_match(self, client: AsyncClient):
         """A filter matching nothing updates nothing but still succeeds."""
         response = await client.patch(
-            self._url(filter_query="artist:NoSuchArtist"), json={"title": "X"}
+            bulk_url("items", filter_query="artist:NoSuchArtist"),
+            json={"title": "X"},
         )
         assert response.status_code == 200
         assert BulkResult.model_validate(response.json()).meta.total == 0
@@ -544,23 +495,29 @@ class TestPatchItems(IsolatedBeetsLibraryMixin):
     async def test_patch_items_empty_body(self, client: AsyncClient):
         """PATCH without any attributes -> 400."""
         ids = [self._items["tool_b"].id, self._items["radio_e"].id]
-        response = await client.patch(self._url(filter_ids=ids), json={})
+        response = await client.patch(bulk_url("items", filter_ids=ids), json={})
         assert response.status_code == 400
 
         data = response.json()
         assert data["type"] == "InvalidUsageError"
+
+    async def test_patch_items_without_filter(self, client: AsyncClient):
+        """PATCH without a filter is rejected; nothing is updated."""
+        before = self.beets_lib.get_item(beets_id(self._items["tool_a"]))
+        assert before is not None
+
+        response = await client.patch(bulk_url("items"), json={"title": "X"})
+        assert response.status_code == 400
+        assert response.json()["type"] == "InvalidUsageError"
+
+        after = self.beets_lib.get_item(beets_id(self._items["tool_a"]))
+        assert after is not None and after.title == before.title
 
 
 class TestDeleteItems(IsolatedBeetsLibraryMixin):
     """Tests for ``DELETE /api_v1/beets/items/`` (bulk)."""
 
     _items: ClassVar[dict[str, BeetsItem]] = {}
-
-    @staticmethod
-    def _url(**params: object) -> str:
-        """Build the URL of the bulk items endpoint from query params."""
-        query = urlencode(params, doseq=True)
-        return "/api_v1/beets/items/" + (f"?{query}" if query else "")
 
     @pytest.fixture(scope="class", autouse=True)
     def items(self, setup_beetslib) -> dict[str, BeetsItem]:
@@ -585,7 +542,7 @@ class TestDeleteItems(IsolatedBeetsLibraryMixin):
 
     async def test_delete_items_by_query(self, client: AsyncClient):
         """DELETE removes all items matching ``filter_query``."""
-        response = await client.delete(self._url(filter_query="artist:Tool"))
+        response = await client.delete(bulk_url("items", filter_query="artist:Tool"))
         assert response.status_code == 200
         assert BulkResult.model_validate(response.json()).meta.total == 3
         await self._assert_deleted(["tool_a", "tool_b", "tool_c"])
@@ -593,7 +550,67 @@ class TestDeleteItems(IsolatedBeetsLibraryMixin):
     async def test_delete_items_by_ids(self, client: AsyncClient):
         """DELETE removes only the items named by ``filter_ids``."""
         ids = [self._items["radio_d"].id, self._items["radio_e"].id, 999999]
-        response = await client.delete(self._url(filter_ids=ids))
+        response = await client.delete(bulk_url("items", filter_ids=ids))
         assert response.status_code == 200
         assert BulkResult.model_validate(response.json()).meta.total == 2
         await self._assert_deleted(["radio_d", "radio_e"])
+
+    async def test_delete_items_without_filter(self, client: AsyncClient):
+        """DELETE without a filter is rejected; nothing is deleted."""
+        before = len(list(self.beets_lib.items()))
+
+        response = await client.delete(bulk_url("items"))
+        assert response.status_code == 400
+        assert response.json()["type"] == "InvalidUsageError"
+
+        assert len(list(self.beets_lib.items())) == before
+
+
+class TestReadonlyLibrary(IsolatedBeetsLibraryMixin):
+    """Item writes are rejected while the library is configured read-only."""
+
+    _items: ClassVar[dict[str, BeetsItem]] = {}
+
+    @pytest.fixture(scope="class", autouse=True)
+    def items(self, setup_beetslib):  # type: ignore
+        item = beets_lib_item(title="Item A", artist="Artist One")
+        self.beets_lib.add(item)
+        self._items["a"] = item
+
+    @pytest.fixture(autouse=True)
+    def readonly(self, setup_beetslib):  # type: ignore
+        """Configure the library read-only for the duration of the test."""
+        library = get_config().data.gui.library
+        library.readonly = True
+        yield
+        library.readonly = False
+
+    @pytest.mark.parametrize(
+        "method, path, body",
+        [
+            ("PATCH", "/api_v1/beets/items/{item_id}", {"title": "X"}),
+            ("DELETE", "/api_v1/beets/items/{item_id}", None),
+            (
+                "PATCH",
+                "/api_v1/beets/items/?filter_ids={item_id}",
+                {"title": "X"},
+            ),
+            ("DELETE", "/api_v1/beets/items/?filter_ids={item_id}", None),
+        ],
+        ids=["patch_item", "delete_item", "patch_items", "delete_items"],
+    )
+    async def test_readonly_rejects_writes(
+        self,
+        client: AsyncClient,
+        method: str,
+        path: str,
+        body: dict[str, object] | None,
+    ):
+        item_id = beets_id(self._items["a"])
+
+        response = await client.request(method, path.format(item_id=item_id), json=body)
+        assert response.status_code == 400
+        assert response.json()["type"] == "InvalidUsageError"
+
+        item = self.beets_lib.get_item(item_id)
+        assert item is not None and item.title == "Item A"

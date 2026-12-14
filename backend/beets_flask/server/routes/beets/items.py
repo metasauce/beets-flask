@@ -1,20 +1,23 @@
-from typing import Annotated, Self
+from typing import Annotated, ClassVar
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, BeforeValidator, Field, model_validator
+from pydantic import BeforeValidator, Field
 
 from beets_flask.importer.types import BeetsItem
 from beets_flask.server.exceptions import NotFoundError
 from beets_flask.server.routes.beets._pagination import ItemPaginationAdapter
-from beets_flask.server.routes.beets._query import build_filter_query
-lazy from beets_flask.server.routes.deps import LibraryDep
+from beets_flask.server.routes.beets._query import build_write_filter_query
+lazy from beets_flask.server.routes.deps import LibraryDep, WritableLibraryDep
 
 from ...jsonapi import Document, Links, Meta
 from ._types import (
+    BulkDeleteQueryParams,
     BulkFilterQueryParams,
     BulkResult,
     Cursor,
+    CursorQueryParams,
+    DeleteQueryParams,
     Direction,
     ItemAttributes,
     ItemResource,
@@ -70,6 +73,7 @@ def patch_item(
     data: ItemAttributes,
     request: Request,
     lib: LibraryDep,
+    _writable: WritableLibraryDep,
 ) -> Document[ItemResource]:
     """Patch item.
 
@@ -91,34 +95,26 @@ def patch_item(
     )
 
 
-class DeleteQueryParams(BaseModel):
-    delete_file: Annotated[
-        bool,
-        Field(
-            description="Also delete the item's file from disk",
-        ),
-    ] = False
-
-
 @items_router.delete("/{item_id}", response_model=Document[ItemResource])
 def delete_item(
     item_id: int,
     request: Request,
     lib: LibraryDep,
+    _writable: WritableLibraryDep,
     query_args: Annotated[DeleteQueryParams, Query()],
 ) -> Document[ItemResource]:
     """Delete item.
 
-    Delete a single item from the beets library. Use ``delete_file=true`` to also remove
-    its file from disk. If the item was the last one of its album, the
-    album is removed as well.
+    Delete a single item from the beets library. Use ``delete_files=true`` to
+    also remove its file from disk. If the item was the last one of its
+    album, the album is removed as well.
     """
     item: BeetsItem | None = lib.get_item(item_id)
     if not item:
         raise NotFoundError(f"Item with beets_id:{item_id!r} not found in beets db.")
 
     resource = to_item_resource(item)
-    item.remove(delete=query_args.delete_file, with_album=True)
+    item.remove(delete=query_args.delete_files, with_album=True)
 
     return Document[ItemResource](data=resource, links=Links(self=str(request.url)))
 
@@ -126,7 +122,7 @@ def delete_item(
 # ----------------------------------- Bulk ----------------------------------- #
 
 
-class BulkGetQueryParams(BulkFilterQueryParams):
+class BulkGetQueryParams(CursorQueryParams, BulkFilterQueryParams):
     cursor: Annotated[
         Cursor[Sort[ItemSortField]] | None,
         Field(
@@ -151,41 +147,10 @@ class BulkGetQueryParams(BulkFilterQueryParams):
         BeforeValidator(Sort[ItemSortField].from_str, json_schema_input_type=str),
     ] = None
 
-    limit: Annotated[
-        int,
-        Field(description="Page size min 1, max 1000.", ge=1, le=1000),
-    ] = 100
-
-    @model_validator(mode="after")
-    def _cursor_is_exclusive(self) -> Self:
-        """Cursor tokens are self-contained; reject combined filter/sort args."""
-        if self.cursor and self.model_fields_set & {
-            "filter_query",
-            "filter_ids",
-            "sort",
-        }:
-            raise ValueError(
-                "cursor cannot be combined with filter_query, filter_ids or sort"
-            )
-        return self
-
-    def to_cursor(self) -> Cursor[Sort[ItemSortField]]:
-        """Derive the page's cursor from the query params.
-
-        Follow-up pages carry a decoded, self-contained ``cursor``; for the first
-        page the cursor is built from ``sort`` (default ``-added``) and the
-        filters.
-        """
-        if self.cursor is not None:
-            return self.cursor
-
-        # Default: newest first (``-added``).
-        sort = self.sort or Sort(field=ItemSortField.ADDED, direction=Direction.DESC)
-        return Cursor(
-            sort=sort,
-            filter_query=self.filter_query,
-            filter_ids=self.filter_ids,
-        )
+    # Default: newest first (``-added``).
+    default_sort: ClassVar[Sort[ItemSortField]] = Sort[ItemSortField](
+        field=ItemSortField.ADDED, direction=Direction.DESC
+    )
 
 
 @items_router.get("/", response_model=Document[list[ItemResource]])
@@ -226,6 +191,7 @@ def get_items(
 def patch_items(
     data: ItemAttributes,
     lib: LibraryDep,
+    _writable: WritableLibraryDep,
     query_args: Annotated[BulkFilterQueryParams, Query()],
 ) -> BulkResult:
     """Patch items (bulk).
@@ -234,10 +200,12 @@ def patch_items(
     to the beets library and written to the files' metadata if applicable. Attributes
     that are not present in the body are left unchanged; an explicit ``null`` clears the
     field.
+
+    At least one of ``filter_query`` or ``filter_ids`` is required.
     """
 
     update_data = data.patch_data()
-    query = build_filter_query(
+    query = build_write_filter_query(
         query_args.filter_query, query_args.filter_ids, BeetsItem
     )
 
@@ -252,29 +220,23 @@ def patch_items(
     return BulkResult(meta=Meta(total=total))
 
 
-class BulkDeleteQueryParams(BulkFilterQueryParams):
-    delete_files: Annotated[
-        bool,
-        Field(
-            description="Also delete the item files on disk",
-        ),
-    ] = False
-
-
 @items_router.delete("/", response_model=BulkResult)
 def delete_items(
     lib: LibraryDep,
+    _writable: WritableLibraryDep,
     query_args: Annotated[BulkDeleteQueryParams, Query()],
 ) -> BulkResult:
     """Delete items (bulk).
 
     Delete all items matching the given filters. The items are removed
-    from the library database. Pass ``delete_file=true`` to also remove
+    from the library database. Pass ``delete_files=true`` to also remove
     their files from disk. If an item was the last one of its album,
     the album is removed as well.
+
+    At least one of ``filter_query`` or ``filter_ids`` is required.
     """
 
-    query = build_filter_query(
+    query = build_write_filter_query(
         query_args.filter_query, query_args.filter_ids, BeetsItem
     )
 

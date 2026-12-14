@@ -6,7 +6,7 @@ resource/document aliases live next to their endpoints.
 
 from typing import Any
 
-from pydantic import MISSING, BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict
 
 
 class Base(BaseModel):
@@ -55,8 +55,8 @@ class Resource[A: Base, T: str, Rel: Base | None = None](Base):
     """Unique identifier of the resource."""
     attributes: A
     """The resource's own data."""
-    relationships: Rel | MISSING = MISSING
-    """Relationships by name; omitted when the resource has none."""
+    relationships: Rel | None = None
+    """Relationships by name; null when the resource has none."""
 
 
 class Document[D: Resource[Any, Any, Any] | list[Resource[Any, Any, Any]]](Base):
@@ -69,8 +69,8 @@ class Document[D: Resource[Any, Any, Any] | list[Resource[Any, Any, Any]]](Base)
     """Primary data."""
     links: Links
     """Links of the response."""
-    meta: Meta | MISSING = MISSING
-    """Additional information; omitted when not provided."""
+    meta: Meta | None = None
+    """Additional information; null when not provided."""
 
 
 class DocumentWithIncluded[
@@ -79,5 +79,5 @@ class DocumentWithIncluded[
 ](Document[D]):
     """Document with related resources embedded in full."""
 
-    included: list[I] | MISSING = MISSING
-    """Present only when ``include`` was passed."""
+    included: list[I] | None = None
+    """Only filled when ``include`` was passed; null otherwise."""

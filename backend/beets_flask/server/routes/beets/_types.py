@@ -1,24 +1,14 @@
 import base64
 import json
-from dataclasses import dataclass
 from enum import StrEnum
-from functools import cache
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal, Self
 lazy from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from beets_flask import log
 from beets_flask.server.exceptions import InvalidUsageError
 
 from ...jsonapi import Base, Meta, Relationship, Resource
-
-
-@dataclass(frozen=True)
-class ReadOnly:
-    """Marker for a field that is read-only and cannot be modified."""
-
-    value: bool = True
 
 
 class BaseAttributes(Base):
@@ -28,38 +18,19 @@ class BaseAttributes(Base):
     ``null`` clears the field.
     """
 
-    @classmethod
-    @cache
-    def readonly_fields(cls) -> set[str]:
-        return {
-            name
-            for name, field in cls.model_fields.items()
-            if any(isinstance(metadata, ReadOnly) for metadata in field.metadata)
-        }
-
     def patch_data(self) -> dict[str, object]:
         """Construct a dict of attributes to update from the request body.
 
-        Only includes attributes that are present in the request body and not read-only.
         Absent attributes are left unchanged; an explicit ``null`` clears the field.
 
         Basically the converter to beets' ``item.update()`` or ``album.update()``.
         """
 
-        readonly_fields = type(self).readonly_fields()
-
         # ``model_fields_set`` are the attributes present in the request body:
         # absent fields are left unchanged, an explicit ``null`` clears.
-        update_data: dict[str, object] = {}
-        for key in self.model_fields_set:
-            if key in readonly_fields:
-                log.warning(
-                    f"Attempt to update read-only attribute {key!r} in PATCH body. "
-                    "This attribute will be ignored."
-                )
-                continue
-
-            update_data[key] = getattr(self, key)
+        update_data: dict[str, object] = {
+            key: getattr(self, key) for key in self.model_fields_set
+        }
 
         if not update_data:
             raise InvalidUsageError("No attributes to update")
@@ -230,6 +201,19 @@ class BulkFilterQueryParams(BaseModel):
     )
 
 
+class DeleteQueryParams(BaseModel):
+    """The query parameters of the delete endpoints."""
+
+    delete_files: bool = Field(
+        False,
+        description="Also delete the files from disk",
+    )
+
+
+class BulkDeleteQueryParams(DeleteQueryParams, BulkFilterQueryParams):
+    """The filter and delete query parameters of the bulk delete endpoints."""
+
+
 class BulkResult(Base):
     """The result of a bulk operation (e.g. update or delete).
 
@@ -342,3 +326,52 @@ class Cursor[S: Sort](BaseModel):
     def _b64decode(token: str) -> bytes:
         """Decode URL-safe base64, tolerating missing padding."""
         return base64.urlsafe_b64decode(token.encode() + b"=" * (-len(token) % 4))
+
+
+class CursorQueryParams(BaseModel):
+    """The pagination query parameters of the bulk GET endpoints.
+
+    ``cursor`` is self-contained, so it is mutually exclusive with ``sort``
+    and the filters. The endpoint's subclass redeclares ``cursor`` and
+    ``sort`` typed with its sort-field enum and sets ``default_sort``.
+    """
+
+    limit: Annotated[
+        int,
+        Field(description="Page size min 1, max 1000.", ge=1, le=1000),
+    ] = 100
+
+    # Redeclared by the endpoint subclass with its sort-field enum.
+    cursor: Cursor | None = None
+    sort: Sort | None = None
+
+    default_sort: ClassVar[Sort]
+
+    @model_validator(mode="after")
+    def _cursor_is_exclusive(self) -> Self:
+        """Cursor tokens are self-contained; reject combined filter/sort args."""
+        if self.cursor and self.model_fields_set & {
+            "filter_query",
+            "filter_ids",
+            "sort",
+        }:
+            raise ValueError(
+                "cursor cannot be combined with filter_query, filter_ids or sort"
+            )
+        return self
+
+    def to_cursor(self) -> Cursor:
+        """Derive the page's cursor from the query params.
+
+        Follow-up pages carry a decoded, self-contained ``cursor``; for the
+        first page the cursor is built from ``sort`` (default
+        ``default_sort``) and the filters.
+        """
+        if self.cursor is not None:
+            return self.cursor
+
+        return Cursor(
+            sort=self.sort or type(self).default_sort,
+            filter_query=getattr(self, "filter_query", None),
+            filter_ids=getattr(self, "filter_ids", None),
+        )

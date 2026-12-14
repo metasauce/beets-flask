@@ -1,12 +1,12 @@
 import math
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Annotated, Self
+from typing import Annotated, ClassVar
 from urllib.parse import urlencode
 
-import numpy as np
 from cachetools import TTLCache, cached
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, BeforeValidator, Field, model_validator
+from pydantic import BeforeValidator, Field
 lazy from beets.library import Library
 
 from beets_flask.config import get_config
@@ -21,6 +21,7 @@ from ._types import (
     ArtistResource,
     ArtistSortField,
     Cursor,
+    CursorQueryParams,
     Direction,
     Sort,
 )
@@ -57,14 +58,23 @@ def _to_datetime(added: float) -> datetime | None:
     return datetime.fromtimestamp(added, tz=UTC) if math.isfinite(added) else None
 
 
+@dataclass
+class _ArtistStats:
+    """Running totals of one artist, split into items and albums."""
+
+    item_count: int = 0
+    album_count: int = 0
+    first_item_added: float = math.inf
+    last_item_added: float = -math.inf
+    first_album_added: float = math.inf
+    last_album_added: float = -math.inf
+
+
 def _aggregate(
     artist: str | None, separators: list[str], lib: Library
 ) -> dict[str, ArtistAttributes]:
     """Aggregate the artists of the library (the uncached core of :func:`artists`)."""
-    ids: dict[str, int] = {}
-    row_ids: list[int] = []
-    row_kinds: list[int] = []
-    row_added: list[float] = []
+    stats: dict[str, _ArtistStats] = {}
 
     with lib.transaction() as tx:
         rows = tx.query(
@@ -85,51 +95,38 @@ def _aggregate(
         )
 
     for row in rows:
-        added = row["added"] or np.nan
-
+        # NaN for rows without a timestamp; min/max ignore it.
+        added = row["added"] or math.nan
         # Prefer to use the multi-value field, but fall back to the scalar field if
         # empty.
         value = row["artists"] or row["artist"] or ""
+        is_album = row["kind"] == 1
 
         for name in _split_multivalue(value, separators):
-            index = ids.setdefault(name, len(ids))
-            row_ids.append(index)
-            row_kinds.append(row["kind"])
-            row_added.append(added)
+            entry = stats.get(name)
+            if entry is None:
+                entry = stats[name] = _ArtistStats()
 
-    count = len(ids)
-    ids_array = np.asarray(row_ids, dtype=np.int64)
-    kinds_array = np.asarray(row_kinds, dtype=np.bool_)
-    added_array = np.asarray(row_added, dtype=np.float64)
-
-    # Shape: (artist, kind), where kind 0 = item, 1 = album.
-    shape = (count, 2)
-    flat_ids = ids_array * 2 + kinds_array
-
-    counts = np.bincount(flat_ids, minlength=count * 2).reshape(shape)
-    first = np.full(count * 2, np.inf)
-    last = np.full(count * 2, -np.inf)
-
-    # Reduce all rows belonging to the same (artist, kind) group.
-    np.fmin.at(first, flat_ids, added_array)
-    np.fmax.at(last, flat_ids, added_array)
-
-    # .tolist() avoids boxing a numpy scalar per artist in the loop below.
-    counts = counts.tolist()
-    first = first.reshape(shape).tolist()
-    last = last.reshape(shape).tolist()
+            if is_album:
+                entry.album_count += 1
+                entry.first_album_added = min(entry.first_album_added, added)
+                entry.last_album_added = max(entry.last_album_added, added)
+            else:
+                entry.item_count += 1
+                entry.first_item_added = min(entry.first_item_added, added)
+                entry.last_item_added = max(entry.last_item_added, added)
 
     return {
         name: ArtistAttributes(
             artist=name,
-            item_count=counts[index][0],
-            album_count=counts[index][1],
-            first_item_added=_to_datetime(first[index][0]),
-            last_item_added=_to_datetime(last[index][0]),
-            first_album_added=_to_datetime(first[index][1]),
-            last_album_added=_to_datetime(last[index][1]),
+            item_count=entry.item_count,
+            album_count=entry.album_count,
+            first_item_added=_to_datetime(entry.first_item_added),
+            last_item_added=_to_datetime(entry.last_item_added),
+            first_album_added=_to_datetime(entry.first_album_added),
+            last_album_added=_to_datetime(entry.last_album_added),
         )
-        for name, index in ids.items()
+        for name, entry in stats.items()
     }
 
 
@@ -180,7 +177,7 @@ def to_artist_resource(attributes: ArtistAttributes) -> ArtistResource:
 # ----------------------------------- Bulk ----------------------------------- #
 
 
-class BulkGetQueryParams(BaseModel):
+class BulkGetQueryParams(CursorQueryParams):
     """Query params of the artists bulk endpoint.
 
     ``cursor`` is mutually exclusive with ``sort``; follow-up pages only
@@ -215,31 +212,9 @@ class BulkGetQueryParams(BaseModel):
         BeforeValidator(Sort[ArtistSortField].from_str, json_schema_input_type=str),
     ] = None
 
-    limit: Annotated[
-        int,
-        Field(description="Page size min 1, max 1000.", ge=1, le=1000),
-    ] = 100
-
-    @model_validator(mode="after")
-    def _cursor_is_exclusive(self) -> Self:
-        """Cursor tokens are self-contained; reject a combined sort arg."""
-        if self.cursor and "sort" in self.model_fields_set:
-            raise ValueError("cursor cannot be combined with sort")
-        return self
-
-    def to_cursor(self) -> Cursor[Sort[ArtistSortField]]:
-        """Derive the page's cursor from the query params.
-
-        Follow-up pages carry a decoded, self-contained ``cursor``; for the
-        first page the cursor is built from ``sort`` (default ``artist``).
-        """
-        if self.cursor is not None:
-            return self.cursor
-
-        sort = self.sort or Sort[ArtistSortField](
-            field=ArtistSortField.ARTIST, direction=Direction.ASC
-        )
-        return Cursor(sort=sort)
+    default_sort: ClassVar[Sort[ArtistSortField]] = Sort[ArtistSortField](
+        field=ArtistSortField.ARTIST, direction=Direction.ASC
+    )
 
 
 @artists_router.get("/", response_model=Document[list[ArtistResource]])

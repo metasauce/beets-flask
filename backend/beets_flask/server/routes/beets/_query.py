@@ -15,7 +15,7 @@ lazy from ._types import Cursor
 
 def build_filter_query(
     filter_query: str | None,
-    filter_ids: Sequence[int | str] | None,
+    filter_ids: Sequence[int] | None,
     model_cls: type[LibModel],
 ) -> Query | None:
     """AND together a beets query string and explicit ids; None if neither.
@@ -31,13 +31,23 @@ def build_filter_query(
             raise InvalidUsageError(f"Invalid filter_query: {exc}") from exc
         filters.append(query)
     if filter_ids:
-        if any(isinstance(i, bool) for i in filter_ids):
-            raise InvalidUsageError("Invalid filter_ids: booleans are not valid ids")
-        try:
-            filters.append(InQuery("id", [int(i) for i in filter_ids]))
-        except (ValueError, TypeError) as exc:
-            raise InvalidUsageError(f"Invalid filter_ids: {exc}") from exc
+        filters.append(InQuery("id", list(filter_ids)))
     return AndQuery(filters) if filters else None
+
+
+def build_write_filter_query(
+    filter_query: str | None,
+    filter_ids: Sequence[int] | None,
+    model_cls: type[LibModel],
+) -> Query:
+    """The filter of a bulk write; an unfiltered write is rejected.
+
+    Without a filter the bulk write would apply to the whole library.
+    """
+    query = build_filter_query(filter_query, filter_ids, model_cls)
+    if query is None:
+        raise InvalidUsageError("Bulk writes require filter_query or filter_ids")
+    return query
 
 
 class KeysetQuery(Query):
