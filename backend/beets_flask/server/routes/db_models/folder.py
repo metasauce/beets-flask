@@ -3,8 +3,8 @@ from sqlalchemy import select
 from beets_flask.database.models import FolderInDb, SessionStateInDb, TaskStateInDb
 from beets_flask.server.exceptions import NotFoundError
 
-from ..deps import DBSessionDep
 from .base import ModelAPIRouter
+lazy from ..deps import DBSessionDep
 
 
 class FolderAPIRouter(ModelAPIRouter[FolderInDb]):

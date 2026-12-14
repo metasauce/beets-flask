@@ -5,7 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import JSON
 
 from .base import Base
-from .pending import Item
+lazy from .pending import Item
 
 # --------------------------------- Distance --------------------------------- #
 

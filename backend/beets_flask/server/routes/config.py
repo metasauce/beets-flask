@@ -4,7 +4,7 @@ we need some of our settings in the frontend. proposed solution:
 fetch settings once from the backend on first page-load.
 """
 
-from pathlib import Path
+lazy from pathlib import Path
 
 from fastapi import APIRouter
 

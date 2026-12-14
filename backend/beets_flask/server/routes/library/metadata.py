@@ -12,7 +12,7 @@ from tinytag import TinyTag
 
 from beets_flask.server.exceptions import IntegrityError, NotFoundError
 
-from ..deps import LibraryDep
+lazy from ..deps import LibraryDep
 
 metadata_router = APIRouter()
 

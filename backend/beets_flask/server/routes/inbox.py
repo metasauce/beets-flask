@@ -8,8 +8,8 @@ lazy from datetime import datetime
 from cachetools import Cache
 from fastapi import APIRouter, Body, status
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 from starlette.responses import PlainTextResponse
+lazy from sqlalchemy.orm import Session
 
 from beets_flask.database.models.states import FolderInDb, SessionStateInDb
 from beets_flask.dir_size import dir_files, dir_size
@@ -22,7 +22,6 @@ from beets_flask.disk import (
 from beets_flask.importer.progress import Progress
 from beets_flask.logger import log
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
-from beets_flask.server.routes.deps import DBSessionDep
 from beets_flask.server.websocket.status import (
     trigger_clear_cache,
 )
@@ -30,6 +29,7 @@ from beets_flask.watchdog.inbox import (
     get_inbox_folders,
     get_inbox_for_path,
 )
+lazy from beets_flask.server.routes.deps import DBSessionDep
 
 inbox_router = APIRouter(prefix="/inbox")
 

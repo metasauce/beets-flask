@@ -28,7 +28,7 @@ from beets_flask.config import get_config
 from beets_flask.logger import log
 from beets_flask.server.exceptions import InvalidUsageError, NotFoundError
 
-from ..deps import LibraryDep
+lazy from ..deps import LibraryDep
 
 resource_router = APIRouter()
 

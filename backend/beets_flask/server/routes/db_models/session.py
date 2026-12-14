@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
-from pathlib import Path
 from typing import TypedDict
+lazy from pathlib import Path
 
 from fastapi import Query, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -33,8 +33,8 @@ from beets_flask.server.exceptions import (
     NotFoundError,
     SerializedException,
 )
-from beets_flask.server.routes.deps import DBSessionDep
 from beets_flask.server.websocket.status import FolderStatusUpdate, JobStatusUpdate
+lazy from beets_flask.server.routes.deps import DBSessionDep
 
 from .base import ModelAPIRouter
 

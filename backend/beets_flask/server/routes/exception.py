@@ -11,7 +11,7 @@ from confuse import ConfigError
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
-from starlette.responses import Response
+lazy from starlette.responses import Response
 
 from beets_flask import log
 from beets_flask.server.exceptions import ApiError, SerializedException
