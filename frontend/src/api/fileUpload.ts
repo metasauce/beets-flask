@@ -3,7 +3,25 @@ import { useMutation, UseMutationOptions } from '@tanstack/react-query';
 
 import { SerializedException } from '@/pythonTypes';
 
-import { APIError } from './common';
+import { APIError, HTTPError } from './common';
+
+/**
+ * Turn an upload error body into the matching error type.
+ *
+ * The request-body limit and proxies answer in plain text, so the body cannot be
+ * assumed to be JSON.
+ */
+function parseUploadError(body: string, status: number): HTTPError {
+    try {
+        const parsed = JSON.parse(body) as SerializedException;
+        if (parsed && typeof parsed === 'object' && 'message' in parsed) {
+            return new APIError(parsed, status);
+        }
+    } catch {
+        // Not JSON: fall through to the plain-text message.
+    }
+    return new HTTPError(body || `Upload failed: ${status}`, status);
+}
 
 export interface FileUploadProgress {
     name: string;
@@ -25,7 +43,7 @@ export interface BatchFileUploadProgress {
 
 export const fileUploadMutationOptions: UseMutationOptions<
     { status: string },
-    APIError,
+    HTTPError,
     {
         files: File[] | FileList;
         targetDir: string;
@@ -148,7 +166,6 @@ async function uploadFile(
 
     return new Promise<{ status: string }>((resolve, reject) => {
         const req = new XMLHttpRequest();
-        req.responseType = 'json';
         req.open('POST', '/api_v1/file_upload', true);
         req.setRequestHeader('X-Filename', encodeURIComponent(file.name));
         req.setRequestHeader(
@@ -170,16 +187,16 @@ async function uploadFile(
                 console.log('File upload resolve');
                 resolve({ status: 'ok' });
             } else {
-                const json_error = req.response as SerializedException;
-                console.error('File upload error:', json_error);
-                reject(new APIError(json_error, req.status));
+                const error = parseUploadError(req.responseText, req.status);
+                console.error('File upload error:', error);
+                reject(error);
             }
         };
 
         req.onerror = () => {
-            const json_error = req.response as SerializedException;
+            // No response body at all: the transfer itself failed.
             console.error('File upload error:', req);
-            reject(new APIError(json_error, req.status));
+            reject(new HTTPError(`Upload failed: ${req.status}`, req.status));
         };
         req.send(file);
     });

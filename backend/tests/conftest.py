@@ -13,6 +13,7 @@ import yaml
 from beets import autotag
 from beets.autotag import Source
 from beets.autotag import tag_album as _tag_album
+from httpx import ASGITransport, AsyncClient
 
 from beets_flask.server.app import create_app
 
@@ -20,8 +21,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from contextlib import _GeneratorContextManager
 
-    from quart import Quart
-    from quart.typing import TestClientProtocol
     from sqlalchemy.orm import Session
 
     from beets_flask.importer.types import BeetsLibrary
@@ -68,22 +67,56 @@ def setup_and_teardown(tmpdir_factory):
     shutil.rmtree(tmp_dir)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _test_database(setup_and_teardown):
+    """Point the suite at a shared-cache in-memory database.
+
+    Built here instead of in `setup_database`, which keeps its production
+    settings: a file database with a QueuePool. An in-memory database exists only
+    while a connection is open and its connection is shared between the test and
+    the handler threads, so the pinned connection and the relaxed thread check
+    stay in the test suite.
+    """
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import QueuePool
+
+    import beets_flask.database.setup as database_setup
+    from beets_flask.config import get_server_config
+    from beets_flask.database.models.base import Base
+
+    engine = create_engine(
+        get_server_config()["DATABASE_URI"],
+        poolclass=QueuePool,
+        connect_args={"check_same_thread": False},
+    )
+    database_setup.engine = engine
+    database_setup.session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    Base.metadata.create_all(engine)
+    keeper = engine.connect()
+
+    yield
+
+    keeper.close()
+    engine.dispose()
+
+
 @pytest.fixture(name="testapp", scope="session")
 def fixture_testapp():
-    app = create_app("test")
-
-    yield app
+    return create_app("test")
 
 
 @pytest.fixture(name="client")
-def fixture_client(testapp: Quart) -> TestClientProtocol:
-    # Needs beets_lib to be initialized for environment variables
-    return testapp.test_client()
-
-
-@pytest.fixture(name="runner")
-def fixture_runner(app):
-    return app.test_cli_runner()
+async def fixture_client(testapp):
+    # ASGITransport does not send lifespan events, so enter the wrapped FastAPI
+    # app's registered lifespan explicitly while the HTTP client is in use.
+    fastapi_app = testapp.other_asgi_app
+    async with fastapi_app.router.lifespan_context(fastapi_app):
+        async with AsyncClient(
+            transport=ASGITransport(app=testapp, raise_app_exceptions=False),
+            base_url="http://testserver",
+        ) as client:
+            yield client
 
 
 # ----------------------------- Database fixtures ---------------------------- #
@@ -94,10 +127,10 @@ def fixture_runner(app):
 def db_session_factory() -> Callable[
     ..., _GeneratorContextManager[Session, None, None]
 ]:
-    from beets_flask.database import db_session_factory
-    from beets_flask.database.setup import _reset_database, _setup_factory
+    from beets_flask.database import db_session_factory, setup_database
+    from beets_flask.database.setup import _reset_database
 
-    _setup_factory()
+    setup_database()
     _reset_database()
     return db_session_factory
 

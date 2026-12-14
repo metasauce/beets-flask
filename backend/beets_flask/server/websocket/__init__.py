@@ -40,9 +40,12 @@ sio: TypedAsyncServer = cast(
 )
 
 
-def register_socketio(app):
-    app.asgi_app = socketio.ASGIApp(sio, app.asgi_app, socketio_path="/socket.io")
+def register_socketio() -> None:
+    """Register namespaces and optional terminal handlers on the shared server.
 
+    The ASGI wrapper is applied in ``server.app``; this function only attaches
+    event handlers.
+    """
     # Register all socketio namespaces
     from .status import register_status
 

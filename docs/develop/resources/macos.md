@@ -2,7 +2,7 @@
 
 Developing on a macOS host might have some quirks.
 
--   Quart-reloading works by monitoring for file changes, which might be broken depending on docker-desktops volume-mount driver.
+-   Uvicorn's `--reload` works by monitoring for file changes, which might be broken depending on docker-desktops volume-mount driver.
 -   pnpm packages need to be installed from within the container. Installing them natively on the host-side might get you versions that dont work in the container. `docker exec -it -u beetle beets-flask-dev bash`
 -   but pytest, ruff and mypy should works directly on the host :)
 

@@ -18,8 +18,7 @@ from tests.mixins.database import IsolatedDBMixin
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from quart import Response
-    from quart.typing import TestClientProtocol as Client
+    from httpx import AsyncClient, Response
     from sqlalchemy.orm import Session
 
 
@@ -64,14 +63,14 @@ def make_session(
 
 
 async def get_minimal(
-    client: Client,
+    client: AsyncClient,
     *,
     folder_hash: str,
     folder_path: str,
 ) -> Response:
     return await client.get(
         "/api_v1/session/minimal",
-        query_string={
+        params={
             "folder_hash": folder_hash,
             "folder_path": folder_path,
         },
@@ -79,13 +78,13 @@ async def get_minimal(
 
 
 class TestSessionMinimalEndpoint(IsolatedDBMixin):
-    async def test_missing_folder_hash_returns_400(self, client: Client):
+    async def test_missing_folder_hash_returns_400(self, client: AsyncClient):
         response = await client.get("/api_v1/session/minimal")
 
         assert response.status_code == 400
-        assert "at least one folder hash" in (await response.get_json())["message"]
+        assert "at least one folder hash" in (response.json())["message"]
 
-    async def test_unknown_folder_returns_empty_response(self, client: Client):
+    async def test_unknown_folder_returns_empty_response(self, client: AsyncClient):
         response = await get_minimal(
             client,
             folder_hash="unknown-hash",
@@ -93,11 +92,11 @@ class TestSessionMinimalEndpoint(IsolatedDBMixin):
         )
 
         assert response.status_code == 200
-        assert await response.get_json() == {}
+        assert response.json() == {}
 
     async def test_returns_best_candidate_for_session(
         self,
-        client: Client,
+        client: AsyncClient,
         db_session: Session,
         tmp_path: Path,
     ):
@@ -129,7 +128,7 @@ class TestSessionMinimalEndpoint(IsolatedDBMixin):
         )
 
         assert response.status_code == 200
-        assert await response.get_json() == {
+        assert response.json() == {
             "hash-a": {
                 "session_id": session.id,
                 "folder_hash": "hash-a",
@@ -143,7 +142,7 @@ class TestSessionMinimalEndpoint(IsolatedDBMixin):
 
     async def test_resolves_by_path_when_hash_changed(
         self,
-        client: Client,
+        client: AsyncClient,
         db_session: Session,
         tmp_path: Path,
     ):
@@ -169,7 +168,7 @@ class TestSessionMinimalEndpoint(IsolatedDBMixin):
         )
 
         assert response.status_code == 200
-        entry = (await response.get_json())["new-hash"]
+        entry = (response.json())["new-hash"]
 
         assert entry["session_id"] == session.id
         assert entry["folder_hash"] == "old-hash"

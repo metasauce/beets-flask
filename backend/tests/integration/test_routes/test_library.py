@@ -17,7 +17,7 @@ from tests.mixins.database import IsolatedBeetsLibraryMixin
 
 if TYPE_CHECKING:
     from beets.library import Album
-    from quart.typing import TestClientProtocol as Client
+    from httpx import AsyncClient
 
 # ----------------------------------- Artist --------------------------------- #
 
@@ -53,7 +53,7 @@ class TestArtistsEndpoint(IsolatedBeetsLibraryMixin):
             self.beets_lib.add(beets_lib_item(album_id=a.id, artist=artist))
             self._albums.append(a)
 
-    async def test_get_artists(self, client: Client):
+    async def test_get_artists(self, client: AsyncClient):
         """Test the GET request to retrieve all albums by a specific artist.
 
         Asserts:
@@ -62,7 +62,7 @@ class TestArtistsEndpoint(IsolatedBeetsLibraryMixin):
         """
 
         response = await client.get("/api_v1/library/artists/")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 200, "Response status code is not 200"
 
         # Should return one entry for each artist, additionally seperators
@@ -74,7 +74,7 @@ class TestArtistsEndpoint(IsolatedBeetsLibraryMixin):
 
     async def test_get_single_artist(
         self,
-        client: Client,
+        client: AsyncClient,
     ):
         """Test the GET request to retrieve all albums by a specific artist.
 
@@ -86,11 +86,11 @@ class TestArtistsEndpoint(IsolatedBeetsLibraryMixin):
             # Encode the artist name to handle special characters
             encoded_artist = quote_plus(artist)
             response = await client.get(f"/api_v1/library/artists/{encoded_artist}")
-            data = await response.get_json()
+            data = response.json()
             assert "artist" in data, "Artist key is not in the response"
             assert data["artist"] == artist, "Artist does not match requested artist"
 
-    async def test_get_artist(self, client: Client):
+    async def test_get_artist(self, client: AsyncClient):
         """Test the GET request to retrieve a specific artist by its ID.
 
         Asserts:
@@ -100,20 +100,20 @@ class TestArtistsEndpoint(IsolatedBeetsLibraryMixin):
 
         for artist in self.artists:
             response = await client.get(f"/api_v1/library/artist/{artist}/albums")
-            data = await response.get_json()
+            data = response.json()
             assert response.status_code == 200, "Response status code is not 200"
             # We added one album and one item for each artist
             assert len(data) == 1, "Data length is not 1"
             assert data[0]["albumartist"] == artist, "Data artist does not match artist"
 
-    async def test_separator(self, client: Client):
+    async def test_separator(self, client: AsyncClient):
         """Test the GET request to retrieve an artist with a separator in the name.
 
         Should return the artist even if the name contains a separator.
         """
         # Test with a separator in the artist name
         response = await client.get("/api_v1/library/artists/Foo; Bar,Baz")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 200, "Response status code is not 200"
         assert data["artist"] == "Foo; Bar,Baz", (
             "Data artist does not match requested artist with separator"
@@ -122,7 +122,7 @@ class TestArtistsEndpoint(IsolatedBeetsLibraryMixin):
         # Order of the artists should not matter, so we can also test
         # with a different order
         response = await client.get("/api_v1/library/artists/Foo; Baz")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 200, "Response status code is not 200"
         assert data["artist"] == "Foo; Baz", (
             "Data artist does not match requested artist with separator"
@@ -132,7 +132,7 @@ class TestArtistsEndpoint(IsolatedBeetsLibraryMixin):
         response = await client.get("/api_v1/library/artists/Foo; Bar, NotInLibrary")
         assert response.status_code == 404, "Response status code is not 404"
 
-    async def test_no_separators(self, client: Client):
+    async def test_no_separators(self, client: AsyncClient):
         # Validate that the logic works if no separators are defined
 
         config = get_config()
@@ -145,7 +145,7 @@ class TestArtistsEndpoint(IsolatedBeetsLibraryMixin):
             lambda: [],
         ):
             response = await client.get("/api_v1/library/artists/Foo; Bar")
-            data = await response.get_json()
+            data = response.json()
             assert response.status_code == 200, "Response status code is not 200"
             assert data["artist"] == "Foo; Bar,Baz", (
                 "Data artist does not match requested artist without separators"
@@ -172,7 +172,7 @@ class TestAlbumEndpoints(IsolatedBeetsLibraryMixin):
     @pytest.mark.asyncio
     async def test_get_album(
         self,
-        client: Client,
+        client: AsyncClient,
     ):
         """Test the GET request to retrieve a specific album by its ID.
 
@@ -183,7 +183,7 @@ class TestAlbumEndpoints(IsolatedBeetsLibraryMixin):
         albums = self.beets_lib.albums()
         for album in albums:
             response = await client.get(f"/api_v1/library/album/{album.id}")
-            data = await response.get_json()
+            data = response.json()
             assert response.status_code == 200, "Response status code is not 200"
             assert data["id"] == album.id, "Data id does not match album id"
 
@@ -204,7 +204,7 @@ class TestAlbumsPagination(IsolatedBeetsLibraryMixin):
 
         assert len(self.beets_lib.albums()) == n_albums
 
-    async def test_get_albums(self, client: Client):
+    async def test_get_albums(self, client: AsyncClient):
         """Test the GET request to retrieve all albums with pagination.
 
         Asserts:
@@ -213,7 +213,7 @@ class TestAlbumsPagination(IsolatedBeetsLibraryMixin):
             - The next cursor is provided for pagination.
         """
         response = await client.get("/api_v1/library/albums/?n_items=10")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 200, "Response status code is not 200"
         assert "albums" in data, "Items are not provided in the response"
         assert len(data["albums"]) == 10, "Data length is not 10"
@@ -221,7 +221,7 @@ class TestAlbumsPagination(IsolatedBeetsLibraryMixin):
         assert "total" in data, "Total count is not provided"
         assert data["total"] == 100, "Total count does not match expected value"
 
-    async def test_iter_cusor(self, client: Client):
+    async def test_iter_cusor(self, client: AsyncClient):
         """Test the GET request to retrieve all albums with pagination using cursor.
 
         Asserts:
@@ -235,7 +235,7 @@ class TestAlbumsPagination(IsolatedBeetsLibraryMixin):
         total_albums = len(self.beets_lib.albums())
         while next_url:
             response = await client.get(next_url)
-            data = await response.get_json()
+            data = response.json()
             assert response.status_code == 200, "Response status code is not 200"
             assert "albums" in data, "Items are not provided in the response"
             assert "next" in data, "Next cursor is not provided"
@@ -256,7 +256,7 @@ class TestAlbumsPagination(IsolatedBeetsLibraryMixin):
             ("albumartist", "DESC"),
         ],
     )
-    async def test_ordering(self, client: Client, order_by, order_dir):
+    async def test_ordering(self, client: AsyncClient, order_by, order_dir):
         """Test the GET request to retrieve all albums with ordering.
 
         Asserts:
@@ -271,7 +271,7 @@ class TestAlbumsPagination(IsolatedBeetsLibraryMixin):
         albums = []
         while next_url:
             response = await client.get(next_url)
-            data = await response.get_json()
+            data = response.json()
             assert response.status_code == 200, "Response status code is not 200"
             assert "albums" in data, "Items are not provided in the response"
             assert "next" in data, "Next cursor is not provided"
@@ -294,7 +294,7 @@ class TestAlbumsPagination(IsolatedBeetsLibraryMixin):
 
     async def test_with_query(
         self,
-        client: Client,
+        client: AsyncClient,
     ):
         """Test the GET request to retrieve all albums with a query.
 
@@ -304,7 +304,7 @@ class TestAlbumsPagination(IsolatedBeetsLibraryMixin):
             - The albums match the query.
         """
         response = await client.get("/api_v1/library/albums/Even?n_items=100")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 200, "Response status code is not 200"
         assert "albums" in data, "Items are not provided in the response"
         assert len(data["albums"]) == 50
@@ -327,7 +327,7 @@ class TestItemEndpoint(IsolatedBeetsLibraryMixin):
         self.beets_lib.add(beets_lib_item(artist="Beta", album="Alpha"))
 
     @pytest.mark.asyncio
-    async def test_get_item(self, client: Client):
+    async def test_get_item(self, client: AsyncClient):
         """Test the GET request to retrieve a specific item by its ID.
 
         Asserts:
@@ -337,7 +337,7 @@ class TestItemEndpoint(IsolatedBeetsLibraryMixin):
         items = self.beets_lib.items()
         for item in items:
             response = await client.get(f"/api_v1/library/item/{item.id}")
-            data = await response.get_json()
+            data = response.json()
             assert response.status_code == 200, "Response status code is not 200"
             assert data["id"] == item.id, "Data id does not match item id"
 
@@ -358,7 +358,7 @@ class TestItemsPagination(IsolatedBeetsLibraryMixin):
 
         assert len(self.beets_lib.items()) == n_items
 
-    async def test_get_items(self, client: Client):
+    async def test_get_items(self, client: AsyncClient):
         """Test the GET request to retrieve all items with pagination.
 
         Asserts:
@@ -367,7 +367,7 @@ class TestItemsPagination(IsolatedBeetsLibraryMixin):
             - The next cursor is provided for pagination.
         """
         response = await client.get("/api_v1/library/items/?n_items=10")
-        data = await response.get_json()
+        data = response.json()
         assert response.status_code == 200, "Response status code is not 200"
         assert "items" in data, "Items are not provided in the response"
         assert len(data["items"]) == 10, "Data length is not 10"
@@ -397,7 +397,7 @@ class TestArtEndpoint(IsolatedBeetsLibraryMixin):
 
     async def test_get_art(
         self,
-        client: Client,
+        client: AsyncClient,
     ):
         """Test the GET request to retrieve art for an item and an album.
 
@@ -408,7 +408,7 @@ class TestArtEndpoint(IsolatedBeetsLibraryMixin):
         items = self.beets_lib.items()
         for item in items:
             response = await client.get(f"/api_v1/library/item/{item.id}/art")
-            data = await response.get_json()
+            data = response.json()
             print(data)
             assert response.status_code == 200
 
@@ -416,5 +416,5 @@ class TestArtEndpoint(IsolatedBeetsLibraryMixin):
 
         for album in albums:
             response = await client.get(f"/api_v1/library/album/{album.id}/art")
-            data = await response.get_json()
+            data = response.json()
             assert response.status_code == 200

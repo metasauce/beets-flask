@@ -12,7 +12,7 @@ from beets_flask.importer.states import (
     TaskState,
 )
 from beets_flask.importer.types import BeetsAlbumMatch, BeetsTrackInfo
-from beets_flask.server.app import Encoder
+from beets_flask.server.responses import JSONEncoder as Encoder
 from tests.conftest import beets_lib_item
 from tests.mixins.database import IsolatedBeetsLibraryMixin, IsolatedDBMixin
 

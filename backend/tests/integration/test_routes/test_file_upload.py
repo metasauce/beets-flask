@@ -64,7 +64,7 @@ class TestFileUploadRoute:
         )
 
         # Check status codes
-        data = await response.get_json()
+        data = response.json()
         print(data)
         assert response.status_code == 200
         assert data["status"] == "ok"
@@ -88,7 +88,7 @@ class TestFileUploadRoute:
             headers=headers,
             data=b"testdata",
         )
-        data = await response.get_json()
+        data = response.json()
         assert str(response.status_code).startswith("4")
         assert data["type"] == "InvalidUsageError"
         assert "Missing header" in data["message"]
@@ -107,7 +107,7 @@ class TestFileUploadRoute:
             },
             data=b"testdata",
         )
-        data = await response.get_json()
+        data = response.json()
         assert str(response.status_code).startswith("4")
         assert data["type"] == "InvalidUsageError"
         assert "Invalid target path" in data["message"]
@@ -126,7 +126,7 @@ class TestFileUploadRoute:
             },
             data=b"testdata",
         )
-        data = await response.get_json()
+        data = response.json()
         assert str(response.status_code).startswith("4")
         assert data["type"] == "InvalidUsageError"
         assert "Invalid filename" in data["message"]
@@ -148,7 +148,7 @@ class TestFileUploadValidationRoute:
             data=b"",
         )
         assert response.status_code == 200
-        data = await response.get_json()
+        data = response.json()
         assert data["status"] == "ok"
 
     async def test_validate_endpoint_missing_headers(self, client):
@@ -161,7 +161,7 @@ class TestFileUploadValidationRoute:
             data=b"",
         )
         assert str(response.status_code).startswith("4")
-        data = await response.get_json()
+        data = response.json()
         assert data["type"] == "InvalidUsageError"
         assert "Missing header" in data["message"]
 
@@ -181,7 +181,7 @@ class TestFileUploadValidationRoute:
             data=b"",
         )
         assert str(response.status_code).startswith("4")
-        data = await response.get_json()
+        data = response.json()
         assert data["type"] == "InvalidUsageError"
         assert "Invalid filename" in data["message"]
 
@@ -201,6 +201,6 @@ class TestFileUploadValidationRoute:
             data=b"",
         )
         assert str(response.status_code).startswith("4")
-        data = await response.get_json()
+        data = response.json()
         assert data["type"] == "InvalidUsageError"
         assert "Invalid target path" in data["message"]

@@ -1,59 +1,46 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
 
 from sqlalchemy import Engine, create_engine
-from sqlalchemy.orm import Session, scoped_session, sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import QueuePool
 
-from beets_flask.config import get_flask_config
+from beets_flask.config import get_server_config
 from beets_flask.logger import log
 
 from .models import Base
 
-if TYPE_CHECKING:
-    from quart import Quart
-
 engine: Engine | None = None
-session_factory: scoped_session[Session]
+session_factory: sessionmaker[Session]
 
 
-def setup_database(app: Quart | None = None) -> None:
-    """Set up the database connection and session factory for the FLask application.
+def setup_database() -> None:
+    """Initialize the engine and session factory from server config.
 
-    This function initializes the global `engine` and `session_factory` variables
-    using the database URI specified in the application's configuration. It also
-    sets up a teardown hook to gracefully close the database session when the
-    application context is torn down.
-
-    Args:
-        app (Quart): The Quart application instance.
-
-    Returns:
-    -------
-        None
-
+    Idempotent: the engine belongs to the process, so repeated calls keep the
+    existing one. Applies the optional startup reset.
     """
+    if engine is not None:
+        return
     _setup_factory()
-    if get_flask_config()["RESET_DB_ON_START"]:
+    if get_server_config()["RESET_DB_ON_START"]:
         log.warning("Resetting database due to RESET_DB=True in config")
         _reset_database()
 
-    if app is not None:
-        # Gracefully shutdown the database session, if launched
-        # from within a Flask app context.
-        @app.teardown_appcontext
-        def shutdown_session(exception=None) -> None:
-            session_factory.remove()
+
+def dispose_database() -> None:
+    """Close pooled connections held by the engine."""
+    if engine is not None:
+        engine.dispose()
 
 
 def _setup_factory():
-    global engine
-    global session_factory
+    """Create the shared SQLAlchemy engine and session factory."""
+    global engine, session_factory
 
     engine = create_engine(
-        get_flask_config()["DATABASE_URI"],
+        get_server_config()["DATABASE_URI"],
         # The following arguments help save some RAM by reducing idle connections
         poolclass=QueuePool,
         pool_size=5,  # Max active connections (was unlimited)
@@ -61,32 +48,15 @@ def _setup_factory():
         pool_recycle=3600,  # Recycle stale connections
         pool_pre_ping=True,  # Validate before use
     )
-    session_factory = scoped_session(sessionmaker(bind=engine, expire_on_commit=False))
+    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
 
 
 @contextmanager
 def db_session_factory(session: Session | None = None):
-    """Databases session as context.
+    """Session as a context, committed on success and always closed.
 
-    Makes sure sessions are closed at the end.
-    If an existing session is provided, it will not be closed at the end.
-    This allows to wrap multiple `with db_session()` blocks around each
-    other without closing the outer session.
-
-    Example:
-    ```
-    with db_session() as session:
-        tag.foo = "bar"
-        session.merge(tag)
-        return tag.to_dict()
-
-    existingSession = session_factory()
-    with db_session(session) as s:
-        tag.foo = "bar"
-        s.merge(tag)
-        return tag.to_dict()
-    ```
-
+    Passing an existing session nests without closing it, so an outer block can
+    wrap several inner ones.
     """
     is_outermost = session is None
     if is_outermost:
@@ -97,15 +67,14 @@ def db_session_factory(session: Session | None = None):
             session = session_factory()
 
     try:
-        # mypy does not resolve our try/catch for None-Type check. ignore type errors.``
         yield session
-        session.commit()  # type: ignore
-    except:
-        session.rollback()  # type: ignore
+        session.commit()  # type: ignore[union-attr]
+    except Exception:
+        session.rollback()  # type: ignore[union-attr]
         raise
     finally:
         if is_outermost:
-            session.close()  # type: ignore
+            session.close()  # type: ignore[union-attr]
 
 
 def _reset_database():

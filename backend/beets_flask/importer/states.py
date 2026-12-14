@@ -204,15 +204,6 @@ class SessionState(BaseState):
         if state is not None:
             self._task_states.remove(state)
 
-    def remove_task_by_id(self, id: str) -> None:
-        """Remove a task from the session state by id.
-
-        If the task does not exist, nothing happens.
-        """
-        state = self.get_task_state_by_id(id)
-        if state is not None:
-            self._task_states.remove(state)
-
     def serialize(self) -> SerializedSessionState:
         """JSON representation to match the frontend types."""
 

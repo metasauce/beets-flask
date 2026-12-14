@@ -103,13 +103,6 @@ class FolderInDb(Base):
             is_album=self.is_album or False,
         )
 
-    def as_tuple(self) -> tuple[Path, str]:
-        """Recreate the live Folder object from its stored version in the db."""
-        return (
-            self.path,
-            self.hash,
-        )
-
     @property
     def hash(self) -> str:
         """Convenience property to get the id.

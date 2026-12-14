@@ -6,14 +6,16 @@ Split artists by separators, and do some basic aggregation.
 import re
 
 import polars as pl
-from quart import Blueprint, Response
+from beets.library import Library
+from fastapi import APIRouter
+from starlette.responses import Response
 
 from beets_flask.config import get_config
 from beets_flask.server.exceptions import NotFoundError
 
-from . import g
+from ..deps import LibraryDep
 
-artists_bp = Blueprint("artists", __name__)
+artists_router = APIRouter()
 
 
 # TODOs:
@@ -29,7 +31,7 @@ def split_pattern(separators: list[str]) -> str:
     return "|".join(map(re.escape, separators))
 
 
-def get_artists_polars(table: str, artist: str | None = None) -> pl.LazyFrame:
+def get_artists_polars(table: str, artist: str | None, lib: Library) -> pl.LazyFrame:
     """Get all artists from the database using polars.
 
     Returns
@@ -37,46 +39,23 @@ def get_artists_polars(table: str, artist: str | None = None) -> pl.LazyFrame:
         DataFrame with columns ['artist', 'count', 'last_added']
 
     """
-    if table == "items":
-        query = """
-            SELECT
-                artist,
-                added
-            FROM
-                items
-        """
-    elif table == "albums":
-        query = """
-            SELECT
-                albumartist AS artist,
-                added
-
-            FROM
-                albums
-        """
-    else:
+    columns = {"items": "artist", "albums": "albumartist"}
+    if table not in columns:
         raise ValueError(f"Invalid table name: {table}. Must be 'items' or 'albums'.")
+    query = f"SELECT {columns[table]} AS artist, added FROM {table}"
 
-    # Split the artist string by the specified separators
-    artists: list[str] | None
-    if len(artist_separators()) > 0 and artist is not None:
-        artists = [
-            a.strip() for a in re.split(split_pattern(artist_separators()), artist)
-        ]
-    elif artist is not None:
-        artists = [artist.strip()]
-    else:
+    separators = artist_separators()
+    if artist is None:
         artists = None
+    elif separators:
+        artists = [a.strip() for a in re.split(split_pattern(separators), artist)]
+    else:
+        artists = [artist.strip()]
 
-    if artists is not None:
-        # If an artist is specified, filter the query
-        for i, a in enumerate(artists):
-            if i == 0:
-                query += " WHERE instr(artist, ?) > 0"
-            else:
-                query += " AND instr(artist, ?) > 0"
+    if artists:
+        query += " WHERE " + " AND ".join(["instr(artist, ?) > 0"] * len(artists))
 
-    with g.lib.transaction() as tx:
+    with lib.transaction() as tx:
         rows = tx.query(query, artists) if artists else tx.query(query)
 
     if not rows:
@@ -94,20 +73,15 @@ def get_artists_polars(table: str, artist: str | None = None) -> pl.LazyFrame:
     # could minimize the ram usage
     df = pl.LazyFrame(rows, schema=["artist", "added"], orient="row")
 
-    # Split artist strings into lists and explode into separate rows
-    if len(artist_separators()) > 0:
-        # split does not yet support regex...
-        # see https://github.com/pola-rs/polars/issues/4819
-        # we do a replace workaround
+    # Split artist strings into lists and explode into separate rows.
+    if separators:
         df = df.with_columns(
             pl.col("artist")
             .str.replace_all("\uffff", "")
-            .str.replace_all(split_pattern(artist_separators()), "\uffff")
+            .str.replace_all(split_pattern(separators), "\uffff")
             .str.split("\uffff")
         ).explode("artist")
 
-    # Strip whitespace and process
-    # Convert added timestamps (beets stores as seconds, convert to milliseconds)
     df = df.with_columns(pl.col("artist").str.strip_chars(), pl.col("added") * 1000)
 
     # Group by artist and aggregate using lazy operations
@@ -128,60 +102,37 @@ def get_artists_polars(table: str, artist: str | None = None) -> pl.LazyFrame:
     return df
 
 
-# TODO: Pagination strategy
-@artists_bp.route("/artists/<path:artist_name>", methods=["GET"])
-@artists_bp.route("/artists", methods=["GET"], defaults={"artist_name": None})
-async def all_artists(artist_name: str | None = None):
-    """Get all artists from the database.
-
-    This endpoint retrieves all artists from the database, splits them by
-    specified separators and aggregates the data to count the number of items.
-    """
-    # Get lazy frames
-
-    artists_albums_lazy = get_artists_polars("albums", artist_name)
-    artists_items_lazy = get_artists_polars("items", artist_name)
-
-    # Rename columns in lazy frames
-    artists_albums_lazy = artists_albums_lazy.rename(
-        {
-            "count": "album_count",
-            "last_added": "last_album_added",
-            "first_added": "first_album_added",
-        }
+## TODO: Pagination strategy
+@artists_router.get("/artists/{artist_name:path}")
+@artists_router.get("/artists")
+def all_artists(
+    lib: LibraryDep,
+    artist_name: str | None = None,
+):
+    """Get all artists, split by separators and aggregated from albums/items."""
+    artist_name = artist_name or None
+    frames = {
+        table: get_artists_polars(table, artist_name, lib).rename(
+            {
+                "count": f"{prefix}_count",
+                "last_added": f"last_{prefix}_added",
+                "first_added": f"first_{prefix}_added",
+            }
+        )
+        for table, prefix in (("albums", "album"), ("items", "item"))
+    }
+    artists = (
+        frames["albums"]
+        .join(frames["items"], on="artist", how="full", coalesce=True)
+        .with_columns(
+            pl.col("album_count").fill_null(0).cast(pl.Int64),
+            pl.col("item_count").fill_null(0).cast(pl.Int64),
+        )
+        .collect()
     )
-
-    artists_items_lazy = artists_items_lazy.rename(
-        {
-            "count": "item_count",
-            "last_added": "last_item_added",
-            "first_added": "first_item_added",
-        }
-    )
-
-    # Join lazy frames
-    artists_lazy = artists_albums_lazy.join(
-        artists_items_lazy,
-        left_on="artist",
-        right_on="artist",
-        how="full",
-        coalesce=True,
-    )
-
-    # Fill nulls and cast to int
-    artists_lazy = artists_lazy.with_columns(
-        pl.col("album_count").fill_null(0).cast(pl.Int64),
-        pl.col("item_count").fill_null(0).cast(pl.Int64),
-    )
-
-    # Collect the result
-    artists = artists_lazy.collect()
 
     if artist_name is not None:
         if artists.is_empty():
             raise NotFoundError(f"Artist '{artist_name}' not found.")
-        else:
-            return artists.row(0, named=True), 200
-    # TODO: We serialize as records here it might be better to have a
-    # different structure as we send quite a bit of data
-    return Response(artists.write_json(), mimetype="application/json")
+        return artists.row(0, named=True)
+    return Response(artists.write_json(), media_type="application/json")
