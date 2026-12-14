@@ -23,13 +23,13 @@ def get_library() -> Iterator[Library]:
         lib._close()
 
 
-def get_session() -> Iterator[Session]:
+def get_db_session() -> Iterator[Session]:
     """Yield a database session that commits on return and rolls back on error."""
     with db_session_factory() as session:
         yield session
 
 
-SessionDep = Annotated[Session, Depends(get_session)]
+DBSessionDep = Annotated[Session, Depends(get_db_session)]
 """Database session of this request, committed when the handler returns."""
 
 LibraryDep = Annotated[Library, Depends(get_library)]

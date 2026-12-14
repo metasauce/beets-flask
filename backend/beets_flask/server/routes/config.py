@@ -54,4 +54,7 @@ def refresh():
 
 
 def _raw_config(path: Path) -> dict:
-    return {"path": path, "content": path.read_text()}
+    return {
+        "path": path,
+        "content": path.read_text(),
+    }

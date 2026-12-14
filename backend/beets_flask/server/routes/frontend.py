@@ -21,7 +21,7 @@ def frontend_path(path: str, request: Request):
     root = _dist_dir(request)
     target = (root / path).resolve()
     if target.is_relative_to(root) and target.is_file():
-        return _serve(target)
+        return FileResponse(path, headers={"Cache-Control": "no-cache"})
     return _index(request)
 
 
@@ -33,8 +33,4 @@ def _index(request: Request) -> FileResponse:
     index = _dist_dir(request) / "index.html"
     if not index.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    return _serve(index)
-
-
-def _serve(path: Path) -> FileResponse:
-    return FileResponse(path, headers={"Cache-Control": "no-cache"})
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})

@@ -3,7 +3,7 @@ from sqlalchemy import select
 from beets_flask.database.models import FolderInDb, SessionStateInDb, TaskStateInDb
 from beets_flask.server.exceptions import NotFoundError
 
-from ..deps import SessionDep
+from ..deps import DBSessionDep
 from .base import ModelAPIRouter
 
 
@@ -19,7 +19,7 @@ class FolderAPIRouter(ModelAPIRouter[FolderInDb]):
         # Register any additional routes specific to Folder here
         self.router.get("/by_task/{gui_id}")(self.get_by_taskid)
 
-    def get_by_taskid(self, gui_id: str, session: SessionDep):
+    def get_by_taskid(self, gui_id: str, session: DBSessionDep):
         """Get a folder by an import gui id.
 
         The import gui id is the same as a task id.
