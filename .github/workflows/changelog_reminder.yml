@@ -1,38 +1,44 @@
 name: Verify changelog updated
 
+# pull_request_target is required to comment on fork PRs. This workflow only calls the
+# GitHub API: never check out or execute code from the pull request here.
 on:
     pull_request_target:
         types:
             - opened
             - ready_for_review
 
+permissions: {}
+
 jobs:
     check_changes:
         runs-on: ubuntu-latest
         permissions:
-            contents: read
             pull-requests: write
         steps:
-            - uses: actions/checkout@v5
-
-            - name: Get all updated Python files
-              id: changed-files
-              uses: tj-actions/changed-files@v46
+            - name: Remind to update the changelog when code changed
+              uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
               with:
-                  files: |
-                      **.py
-                      **.ts
-                      **.tsx
+                  script: |
+                      const files = await github.paginate(github.rest.pulls.listFiles, {
+                        ...context.repo,
+                        pull_number: context.issue.number,
+                        per_page: 100,
+                      });
 
-            - name: Check for the changelog update
-              id: changelog-update
-              uses: tj-actions/changed-files@v46
-              with:
-                  files: CHANGELOG.md
+                      const changedCode = files.some(({ filename }) =>
+                        /\.(py|ts|tsx)$/.test(filename)
+                      );
+                      const changedChangelog = files.some(
+                        ({ filename }) => filename === 'CHANGELOG.md'
+                      );
 
-            - name: Comment under the PR with a reminder
-              if: steps.changed-files.outputs.any_changed == 'true' && steps.changelog-update.outputs.any_changed == 'false'
-              uses: thollander/actions-comment-pull-request@v2
-              with:
-                  message: "Thank you for the PR! The changelog has not been updated, so here is a friendly reminder to check if you need to add an entry."
-                  GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+                      if (!changedCode || changedChangelog) {
+                        return;
+                      }
+
+                      await github.rest.issues.createComment({
+                        ...context.repo,
+                        issue_number: context.issue.number,
+                        body: 'Thank you for the PR! The changelog has not been updated, so here is a friendly reminder to check if you need to add an entry.',
+                      });
