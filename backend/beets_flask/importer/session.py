@@ -81,7 +81,7 @@ from .stages import (
 from .states import ProgressState, SessionState
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
 # ---------------------------------------------------------------------------- #
 #                               Types and helpers                              #
@@ -135,6 +135,38 @@ def parse_task_id_mapping[T](
             m[k] = v
 
     return m
+
+
+def _to_duplicate_action(value: BeetsDuplicateAction | str) -> BeetsDuplicateAction:
+    """Convert a duplicate action to the beets enum member.
+
+    The frontend sends the action's name ("remove"), the beets config uses
+    the short code ("r"). Downstream code compares with `is`, so a plain
+    string would never match.
+    """
+    if isinstance(value, BeetsDuplicateAction):
+        return value
+    for action in BeetsDuplicateAction:
+        if value in (action.name.lower(), action.value):
+            return action
+    raise ValueError(f"Unknown duplicate action: {value!r}")
+
+
+def parse_duplicate_actions(
+    mapping: Mapping[str, BeetsDuplicateAction | str | None] | None,
+    default: BeetsDuplicateAction,
+) -> TaskIdMapping[BeetsDuplicateAction]:
+    """Like `parse_task_id_mapping`, with every value as a `BeetsDuplicateAction`.
+
+    Raises ValueError for an unknown action.
+    """
+    actions: TaskIdMappingArg[BeetsDuplicateAction] = None
+    if mapping is not None:
+        actions = {
+            k: None if v is None else _to_duplicate_action(v)
+            for k, v in mapping.items()
+        }
+    return parse_task_id_mapping(actions, default)
 
 
 class CandidateChoiceFallback(Enum):
@@ -669,7 +701,7 @@ class ImportSession(BaseSession):
         # Create a mapping for the duplicate action
         # each task might have a different action.
         # if none is given the default action is used from the config
-        self.duplicate_actions = parse_task_id_mapping(
+        self.duplicate_actions = parse_duplicate_actions(
             duplicate_actions,
             default_duplicate_action_from_config(get_config().beets_config),
         )
