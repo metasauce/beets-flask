@@ -30,6 +30,7 @@ import asyncio
 import logging
 from abc import ABC, abstractmethod
 from collections import defaultdict
+from collections.abc import Mapping
 from copy import deepcopy
 from enum import Enum
 from pathlib import Path
@@ -81,7 +82,7 @@ from .stages import (
 from .states import ProgressState, SessionState
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
 
 # ---------------------------------------------------------------------------- #
 #                               Types and helpers                              #
@@ -91,6 +92,9 @@ T = TypeVar("T")
 
 TaskIdMapping = defaultdict[str, T]
 TaskIdMappingArg = dict[str, T | None] | None
+# Duplicate actions may arrive as beets enum members or as the plain strings
+# the frontend sends; `parse_duplicate_actions` converts them.
+DuplicateActionsArg = Mapping[str, BeetsDuplicateAction | str | None] | None
 
 
 def parse_task_id_mapping[T](
@@ -153,7 +157,7 @@ def _to_duplicate_action(value: BeetsDuplicateAction | str) -> BeetsDuplicateAct
 
 
 def parse_duplicate_actions(
-    mapping: Mapping[str, BeetsDuplicateAction | str | None] | None,
+    mapping: DuplicateActionsArg,
     default: BeetsDuplicateAction,
 ) -> TaskIdMapping[BeetsDuplicateAction]:
     """Like `parse_task_id_mapping`, with every value as a `BeetsDuplicateAction`.
@@ -667,7 +671,7 @@ class ImportSession(BaseSession):
         state: SessionState,
         config_overlay: dict | None = None,
         candidate_ids: TaskIdMappingArg[CandidateChoice] = None,
-        duplicate_actions: TaskIdMappingArg[BeetsDuplicateAction] = None,
+        duplicate_actions: DuplicateActionsArg = None,
     ):
         """Create new ImportSession.
 
