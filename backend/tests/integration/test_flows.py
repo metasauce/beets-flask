@@ -1162,3 +1162,94 @@ class TestImportBootleg(
         assert self.statuses[0].status == FolderStatus.IMPORTING
         assert self.statuses[1].status == FolderStatus.IMPORTED
         assert len(self.beets_lib.albums()) == 1
+
+
+class TestDuplicateActionFromFrontend(
+    SendStatusMockMixin, IsolatedDBMixin, IsolatedBeetsLibraryMixin
+):
+    """The frontend sends duplicate actions as words ("remove", "merge", ...),
+    keyed by task id. They must take effect like the enum members do.
+
+    See https://github.com/metasauce/beets-flask/issues/385
+    """
+
+    @pytest.fixture()
+    def path(self) -> Path:
+        return album_path_absolute(VALID_PATHS[0])
+
+    async def test_setup_existing_album(self, path: Path):
+        """Import the album once, so the next import is a duplicate."""
+        await run_preview("obsolete_hash_preview", str(path), None, None)
+        exc = await run_import_candidate(
+            "obsolete_hash_import",
+            str(path),
+            candidate_ids=None,
+            duplicate_actions=None,
+        )
+        assert exc is None
+        assert len(self.beets_lib.albums()) == 1
+
+    async def test_remove_as_sent_by_frontend(self, db_session: Session, path: Path):
+        """Choosing "remove" replaces the existing album."""
+        p = str(path / "Chant [SINGLE]")
+        old_album_ids = {a.id for a in self.beets_lib.albums()}
+
+        await run_preview("obsolete_hash_preview", p, None, None)
+
+        stmt = (
+            select(SessionStateInDb).join(FolderInDb).where(FolderInDb.full_path == p)
+        )
+        session_state = db_session.execute(stmt).scalar()
+        assert session_state is not None
+        task_ids = [t.id for t in session_state.tasks]
+
+        exc = await run_import_candidate(
+            "obsolete_hash_import",
+            p,
+            candidate_ids=None,
+            # What the frontend sends (frontend/src/api/session.ts)
+            duplicate_actions={tid: "remove" for tid in task_ids},
+        )
+        assert exc is None
+
+        albums = self.beets_lib.albums()
+        assert len(albums) == 1, "The old album should have been removed"
+        assert albums[0].id not in old_album_ids, "The new album should remain"
+
+
+def test_parse_duplicate_actions_from_words():
+    """Words and short codes become enum members; unknown values are rejected."""
+    from beets_flask.importer.session import parse_duplicate_actions
+
+    m = parse_duplicate_actions(
+        {"a": "remove", "b": "merge", "c": "keep", "d": "skip", "e": "ask"},
+        BeetsDuplicateAction.ASK,
+    )
+    assert m["a"] is BeetsDuplicateAction.REMOVE
+    assert m["b"] is BeetsDuplicateAction.MERGE
+    assert m["c"] is BeetsDuplicateAction.KEEP
+    assert m["d"] is BeetsDuplicateAction.SKIP
+    assert m["e"] is BeetsDuplicateAction.ASK
+    assert m["unknown-task"] is BeetsDuplicateAction.ASK
+
+    assert (
+        parse_duplicate_actions({"*": "remove"}, BeetsDuplicateAction.ASK)["x"]
+        is BeetsDuplicateAction.REMOVE
+    )
+    assert (
+        parse_duplicate_actions({"a": "r"}, BeetsDuplicateAction.ASK)["a"]
+        is BeetsDuplicateAction.REMOVE
+    )
+    assert (
+        parse_duplicate_actions(
+            {"a": BeetsDuplicateAction.MERGE}, BeetsDuplicateAction.ASK
+        )["a"]
+        is BeetsDuplicateAction.MERGE
+    )
+    assert (
+        parse_duplicate_actions(None, BeetsDuplicateAction.KEEP)["a"]
+        is BeetsDuplicateAction.KEEP
+    )
+
+    with pytest.raises(ValueError):
+        parse_duplicate_actions({"a": "delete"}, BeetsDuplicateAction.ASK)

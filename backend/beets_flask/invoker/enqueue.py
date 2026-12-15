@@ -26,6 +26,7 @@ from beets_flask.importer.session import (
     AutoImportSession,
     BootlegImportSession,
     CandidateChoice,
+    DuplicateActionsArg,
     ImportSession,
     PreviewSession,
     Search,
@@ -53,8 +54,6 @@ if TYPE_CHECKING:
     from rq.job import Job
     from rq.queue import Queue
     from sqlalchemy.orm import Session
-
-    from beets_flask.importer.types import BeetsDuplicateAction
 
 
 def emit_update_on_job_change(job, connection, result, *args, **kwargs):
@@ -262,9 +261,7 @@ def enqueue_import_candidate(
     """
 
     candidate_ids: TaskIdMappingArg[CandidateChoice] = kwargs.pop("candidate_ids", None)
-    duplicate_actions: TaskIdMappingArg[BeetsDuplicateAction] = kwargs.pop(
-        "duplicate_actions", None
-    )
+    duplicate_actions: DuplicateActionsArg = kwargs.pop("duplicate_actions", None)
 
     if len(kwargs.keys()) > 0:
         raise InvalidUsageError(
@@ -322,9 +319,7 @@ def enqueue_import_auto(hash: str, path: str, extra_meta: ExtraJobMeta, **kwargs
     group_albums: bool | None = kwargs.pop("group_albums", None)
     autotag: bool | None = kwargs.pop("autotag", None)
     import_threshold: float | None = kwargs.pop("import_threshold", None)
-    duplicate_actions: TaskIdMappingArg[BeetsDuplicateAction] = kwargs.pop(
-        "duplicate_actions", None
-    )
+    duplicate_actions: DuplicateActionsArg = kwargs.pop("duplicate_actions", None)
 
     if len(kwargs.keys()) > 0:
         raise InvalidUsageError(
@@ -526,7 +521,7 @@ async def run_import_candidate(
     hash: str,
     path: str,
     candidate_ids: TaskIdMappingArg[CandidateChoice],
-    duplicate_actions: TaskIdMappingArg[BeetsDuplicateAction],
+    duplicate_actions: DuplicateActionsArg,
 ):
     """Imports a candidate that has been fetched in a preview session.
 
@@ -539,7 +534,7 @@ async def run_import_candidate(
     candidate_ids : TaskIdMappingArg[CandidateChoice]
         If None, the best candidate is used. Maps task ids to candidate ids
         or import choices.
-    duplicate_actions : TaskIdMappingArg[BeetsDuplicateAction]
+    duplicate_actions : DuplicateActionsArg
         If None, the default action from the config is used.
 
     """
@@ -571,7 +566,7 @@ async def run_import_auto(
     hash: str,
     path: str,
     import_threshold: float | None,
-    duplicate_actions: TaskIdMappingArg[BeetsDuplicateAction],
+    duplicate_actions: DuplicateActionsArg,
 ):
     log.info(f"Auto Import task on {hash=} {path=}")
 
