@@ -4,10 +4,10 @@ Adapted from https://github.com/biesnecker/hachiko/blob/master/hachiko/hachiko.p
 MIT License
 """
 
-from __future__ import annotations
-
 import asyncio
-from typing import TYPE_CHECKING, cast
+from typing import cast
+lazy from collections.abc import Callable
+lazy from pathlib import Path
 
 from watchdog.events import (
     DirCreatedEvent,
@@ -25,14 +25,9 @@ from watchdog.events import (
     FileSystemEventHandler,
 )
 from watchdog.observers import Observer
+lazy from watchdog.observers.api import BaseObserver
 
 from beets_flask import log
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
-    from pathlib import Path
-
-    from watchdog.observers.api import BaseObserver
 
 EVENT_TYPE_MOVED = "moved"
 EVENT_TYPE_DELETED = "deleted"

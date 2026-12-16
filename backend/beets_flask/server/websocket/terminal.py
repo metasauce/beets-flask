@@ -21,8 +21,6 @@ https://stackoverflow.com/questions/44447473/how-to-make-xterm-js-accept-input
 
 """
 
-from __future__ import annotations
-
 import asyncio
 
 import libtmux
@@ -172,14 +170,6 @@ def _get_scrollback_buffer(lines: int = 500) -> list[str]:
     except Exception as e:
         log.error(f"Failed to fetch scrollback buffer: {e}")
         return []
-
-
-async def emit_cursor_position():
-    try:
-        x, y = _get_cursor_position()
-        await sio.emit("ptyCursorPosition", {"x": x, "y": y}, namespace="/terminal")
-    except Exception as e:
-        log.error(f"Error reading cursor position: {e}")
 
 
 def _get_cursor_position():

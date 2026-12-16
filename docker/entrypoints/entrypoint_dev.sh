@@ -34,9 +34,6 @@ rm /repo/frontend/vite.config.ts.timestamp-*.mjs >/dev/null 2>&1
 mkdir -p /config/beets
 mkdir -p /config/beets-flask
 
-export FLASK_ENV=development
-export FLASK_DEBUG=1
-
 # ------------------------------------------------------------------------------------ #
 #                                     start backend                                    #
 # ------------------------------------------------------------------------------------ #

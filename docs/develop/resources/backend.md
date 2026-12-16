@@ -1,6 +1,6 @@
 # Backend 
 
-Beets-Flask provides a quart application with REST API for the beets music library manager and a library for interacting with beets. 
+Beets-Flask provides a FastAPI application with a REST API for the beets music library manager and a library for interacting with beets. 
 
 ```{toctree}
 :hidden:

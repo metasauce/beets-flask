@@ -1,16 +1,13 @@
 """Art provider for Bandcamp release URLs."""
 
-from __future__ import annotations
-
 import json
 import re
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
+
+lazy import aiohttp
 
 from beets_flask.extensions.art import ArtResult, ArtSource
 from beets_flask.logger import log
-
-if TYPE_CHECKING:
-    import aiohttp
 
 # Anchored via `match` (start of URL), so a matching host cannot be
 # smuggled in via a subdomain, path segment, or query parameter.

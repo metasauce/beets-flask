@@ -11,13 +11,10 @@ Why not just have State and StateInDb in the same class?
 - Just a current motivation and choice, will revisit this later.
 """
 
-from __future__ import annotations
-
 import pickle
-from collections.abc import Sequence
 from pathlib import Path
+lazy from collections.abc import Sequence
 
-from beets.importer import Action
 from sqlalchemy import (
     ForeignKey,
     UniqueConstraint,
@@ -31,18 +28,19 @@ from sqlalchemy.orm import (
     mapped_column,
     relationship,
 )
-from sqlalchemy.sql.elements import ColumnElement
+lazy from beets.importer import Action
+lazy from sqlalchemy.sql.elements import ColumnElement
 
 from beets_flask.database.mapper.base import Context
 from beets_flask.database.models.base import Base
 from beets_flask.database.models.match import Distance, Match
 from beets_flask.disk import Archive, Folder
 from beets_flask.importer.progress import Progress
-from beets_flask.importer.states import SessionState
 from beets_flask.logger import log
-from beets_flask.server.exceptions import SerializedException
+lazy from beets_flask.importer.states import SessionState
+lazy from beets_flask.server.exceptions import SerializedException
 
-from .pending import TaskItem
+lazy from .pending import TaskItem
 
 
 class FolderInDb(Base):
@@ -101,13 +99,6 @@ class FolderInDb(Base):
             full_path=self.full_path,
             hash=self.hash,
             is_album=self.is_album or False,
-        )
-
-    def as_tuple(self) -> tuple[Path, str]:
-        """Recreate the live Folder object from its stored version in the db."""
-        return (
-            self.path,
-            self.hash,
         )
 
     @property
@@ -376,7 +367,7 @@ class TaskStateInDb(Base):
     __tablename__ = "task"
 
     # Relationships
-    session_id: Mapped[str] = mapped_column(ForeignKey("session.id"))
+    session_id: Mapped[str] = mapped_column(ForeignKey("session.id"), index=True)
     session: Mapped[SessionStateInDb] = relationship(
         back_populates="tasks",
         foreign_keys=[session_id],
@@ -390,7 +381,7 @@ class TaskStateInDb(Base):
     # Set at the end of the import session
     # use_alter=True to break circular FK with candidate.task_id
     chosen_candidate_id: Mapped[str | None] = mapped_column(
-        ForeignKey("candidate.id", use_alter=True)
+        ForeignKey("candidate.id", use_alter=True), index=True
     )
     chosen_candidate: Mapped[CandidateStateInDb | None] = relationship(
         back_populates="task",
@@ -444,14 +435,14 @@ class CandidateStateInDb(Base):
 
     __tablename__ = "candidate"
 
-    task_id: Mapped[str] = mapped_column(ForeignKey("task.id"))
+    task_id: Mapped[str] = mapped_column(ForeignKey("task.id"), index=True)
     task: Mapped[TaskStateInDb] = relationship(
         back_populates="candidates",
         foreign_keys=[task_id],
     )
 
     # Should deserialize to AlbumMatch|TrackMatch
-    match_id: Mapped[str] = mapped_column(ForeignKey("matches.id"))
+    match_id: Mapped[str] = mapped_column(ForeignKey("matches.id"), index=True)
     match: Mapped[Match] = relationship()
 
     # Duplicate ids (if any) (beets_id)

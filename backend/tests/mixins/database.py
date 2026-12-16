@@ -1,16 +1,11 @@
-from __future__ import annotations
-
 import os
 from abc import ABC
 from functools import cached_property
-from typing import TYPE_CHECKING
 
 import pytest
 
 from beets_flask.config import get_config
-
-if TYPE_CHECKING:
-    from beets_flask.importer.types import BeetsLibrary
+lazy from beets_flask.importer.types import BeetsLibrary
 
 
 class IsolatedDBMixin(ABC):
@@ -82,10 +77,11 @@ class IsolatedBeetsLibraryMixin(ABC):
             os.remove(os.environ["BEETSDIR"] + "/library.db")
         except OSError:
             pass
-        beets.library.Library(
+        lib = beets.library.Library(
             path=os.environ["BEETSDIR"] + "/library.db",
             directory=os.environ["BEETSDIR"] + "/imported",
         )
+        lib._close()
         config = get_config().reload()
         config.data.directory = os.environ["BEETSDIR"] + "/imported"
         config.commit_to_beets()
@@ -100,11 +96,23 @@ class IsolatedBeetsLibraryMixin(ABC):
         # Reset the beets library to a clean state
         yield
         print("Resetting beets library to a clean state...")
+        self._close_beets_lib()
         # Reset the beets library to a clean state
         try:
             os.remove(os.environ["BEETSDIR"] + "/library.db")
         except OSError:
             pass
+
+    @pytest.fixture(autouse=True)
+    def _close_beets_lib_after_test(self):
+        """Close the per-test library connection so SQLite does not warn on GC."""
+        yield
+        self._close_beets_lib()
+
+    def _close_beets_lib(self) -> None:
+        lib = self.__dict__.pop("beets_lib", None)
+        if lib is not None:
+            lib._close()
 
     @cached_property
     def beets_lib(self) -> BeetsLibrary:

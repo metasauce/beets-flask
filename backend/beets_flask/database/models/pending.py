@@ -1,14 +1,10 @@
-from __future__ import annotations
-
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sqlalchemy import JSON, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
-
-if TYPE_CHECKING:
-    from .states import TaskStateInDb
+lazy from .states import TaskStateInDb
 
 
 class Item(Base):
@@ -34,9 +30,9 @@ class Item(Base):
 class TaskItem(Base):
     __tablename__ = "tasks_items"
 
-    task_id: Mapped[str] = mapped_column(ForeignKey("task.id"))
+    task_id: Mapped[str] = mapped_column(ForeignKey("task.id"), index=True)
     task: Mapped[TaskStateInDb] = relationship(back_populates="pending_items")
-    item_id: Mapped[str] = mapped_column(ForeignKey("items.id"))
+    item_id: Mapped[str] = mapped_column(ForeignKey("items.id"), index=True)
     item: Mapped[Item] = relationship()
 
     def __init__(self, item: Item, id: str | None = None):

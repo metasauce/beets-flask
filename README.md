@@ -114,12 +114,25 @@ Check our [**documentation**](https://beets-flask.readthedocs.io/en/latest/) for
 
 There are a few known issues, see the corresponding [docs section](https://beets-flask.readthedocs.io/latest/limitations.html) for details.
 
+## Contributing
+
+We welcome contributions! Before opening a pull request, please read our [contribution guide](CONTRIBUTING.md).
+
+## Notes on AI usage
+
+We are not opposed to AI-generated contributions, but communication should be handled by a real person. We will likely have questions about your PR, and we need you to understand the proposed changes in order to discuss with us what the implications are.
+If a contribution is mostly AI-generated, we also expect this information to be disclosed upfront.
+
+We are just two guys coding in our free time. Every AI PR that we review takes time away from building features we (and hopefully others) will truely enjoy.
+
+> We value human oversight and accountability; AI as a tool, not a contributor.
+
 ## Support the Project
 
 If you enjoy this project, there are a few ways you can support us:
 
-- **Contribute code:** Pull requests, bug reports, and feature suggestions are always welcome!  
-- **Spread the word:** Share the project with friends or on social media.  
-- **Donate:** Every contribution helps fuel more coffee-powered coding sessions!  
+- **Contribute code:** Pull requests, bug reports, and feature suggestions are always welcome!
+- **Spread the word:** Share the project with friends or on social media.
+- **Donate:** Every contribution helps fuel more coffee-powered coding sessions!
     - **Donate ETH:** [0x81927e76f2f0fAA9e7fD92176a473955DB20Ce55](ethereum:0x81927e76f2f0fAA9e7fD92176a473955DB20Ce55)
     - **Donate BTC:** [bc1qw5e0deust6uq94e5s58au82wrakcjmlemw3cy4](bitcoin:bc1qw5e0deust6uq94e5s58au82wrakcjmlemw3cy4)

@@ -5,6 +5,7 @@
  */
 export type File = FileSystemItem;
 
+
 export interface SerializedSessionState {
     id: string;
     created_at: Date;
@@ -28,8 +29,24 @@ export interface Search {
     search_name: null | string;
 }
 
+export interface ResourceIdentifier<T extends string = string> {
+    type: T;
+    id: string;
+}
+
+export interface Resource<A extends Base = Base, T extends string = string, Rel extends Base | null = Base | null> {
+    type: T;
+    id: string;
+    attributes: A;
+    relationships: Rel | null;
+}
+
+export interface Relationship<T extends string = string> {
+    data: Array<ResourceIdentifier<T>> | ResourceIdentifier<T> | null;
+}
+
 export interface MusicInfo {
-    type: 'album' | 'item' | 'track';
+    type: "album" | "item" | "track";
     artist: null | string;
     album: null | string;
     data_url: null | string;
@@ -69,7 +86,7 @@ export interface JobStatusUpdate {
     num_jobs: number;
     job_metas: Array<JobMeta>;
     exc: SerializedException | null;
-    event: 'job_status_update';
+    event: "job_status_update";
 }
 
 export interface InboxStats {
@@ -87,7 +104,7 @@ export interface FolderStatusUpdate {
     hash: string;
     status: FolderStatus;
     exc: SerializedException | null;
-    event: 'folder_status_update';
+    event: "folder_status_update";
 }
 
 export interface Folder extends FileSystemItem {
@@ -96,7 +113,26 @@ export interface Folder extends FileSystemItem {
 
 export interface FileSystemUpdate {
     exc: SerializedException | null;
-    event: 'file_system_update';
+    event: "file_system_update";
+}
+
+export interface DocumentWithIncluded<D extends Array<Resource<unknown, unknown, unknown>> | Resource<unknown, unknown, unknown> = Array<Resource<unknown, unknown, unknown>> | Resource<unknown, unknown, unknown>, I extends Resource<unknown, unknown, unknown> = Resource<unknown, unknown, unknown>> extends Document<D> {
+    included: Array<I> | null;
+}
+
+export interface Links {
+    self: string;
+    next: null | string;
+}
+
+export interface Document<D extends Array<Resource<unknown, unknown, unknown>> | Resource<unknown, unknown, unknown> = Array<Resource<unknown, unknown, unknown>> | Resource<unknown, unknown, unknown>> {
+    data: D;
+    links: Links;
+    meta: Meta | null;
+}
+
+export interface BulkResult {
+    meta: Meta;
 }
 
 export interface MatchSectionSchema {
@@ -110,9 +146,9 @@ export interface ImportDuplicateKeys {
 }
 
 export interface ImportSection {
-    duplicate_action: 'ask' | 'keep' | 'merge' | 'remove' | 'skip';
-    move: 'False';
-    copy: 'True';
+    duplicate_action: "ask" | "keep" | "merge" | "remove" | "skip";
+    move: "False";
+    copy: "True";
     duplicate_keys: ImportDuplicateKeys;
 }
 
@@ -136,7 +172,7 @@ export interface LibrarySectionSchema {
 }
 
 export interface InboxSectionSchema {
-    ignore: '_use_beets_ignore' | Array<string>;
+    ignore: "_use_beets_ignore" | Array<string>;
     debounce_before_autotag: number;
     temp_dir: string;
     folders: Record<string, InboxFolderSchema>;
@@ -149,54 +185,11 @@ export interface BeetsFlaskSchema {
     num_preview_workers: number;
 }
 
+export interface Base {
+}
+
 export interface Archive extends FileSystemItem {
     is_album: boolean;
-}
-
-export interface AlbumResponseMinimalExpanded {
-    id: number;
-    name: string;
-    albumartist: string;
-    year: number;
-    added: Date;
-    items: Array<ItemResponseMinimal>;
-    gui_import_id?: string;
-    gui_import_date?: string;
-    albumtype?: string;
-}
-
-export interface AlbumResponseMinimal {
-    id: number;
-    name: string;
-    albumartist: string;
-    year: number;
-    added: Date;
-}
-
-export interface AlbumResponseExpanded {
-    id: number;
-    name: string;
-    albumartist: string;
-    year: number;
-    added: Date;
-    genres: Array<string>;
-    label: string;
-    sources: Array<AlbumSource>;
-    items: Array<ItemResponse>;
-    gui_import_id?: string;
-    gui_import_date?: string;
-    albumtype?: string;
-}
-
-export interface AlbumResponse {
-    id: number;
-    name: string;
-    albumartist: string;
-    year: number;
-    added: Date;
-    genres: Array<string>;
-    label: string;
-    sources: Array<AlbumSource>;
 }
 
 export enum Progress {
@@ -215,6 +208,19 @@ export enum Progress {
     MANIPULATING_FILES = 35,
     IMPORT_COMPLETED = 40,
     DELETING = 50,
+}
+
+export enum ItemSortField {
+    ADDED = 'added',
+    YEAR = 'year',
+    TITLE = 'title',
+    ARTIST = 'artist',
+    ALBUMARTIST = 'albumartist',
+    ALBUM = 'album',
+    TRACK = 'track',
+    DISC = 'disc',
+    LENGTH = 'length',
+    BITRATE = 'bitrate',
 }
 
 export enum FolderStatus {
@@ -246,6 +252,19 @@ export enum CandidateChoiceFallback {
     BEST = 2,
 }
 
+export enum ArtistSortField {
+    ARTIST = 'artist',
+    ALBUM_COUNT = 'album_count',
+    ITEM_COUNT = 'item_count',
+}
+
+export enum AlbumSortField {
+    ADDED = 'added',
+    ALBUM = 'album',
+    ALBUMARTIST = 'albumartist',
+    YEAR = 'year',
+}
+
 export interface SerializedException {
     type: string;
     message: string;
@@ -257,7 +276,11 @@ export interface InboxFolderSchema {
     path: string;
     name: string;
     auto_threshold: null | number;
-    autotag: 'auto' | 'bootleg' | 'off' | 'preview';
+    autotag: "auto" | "bootleg" | "off" | "preview";
+}
+
+export interface Meta {
+    total: number;
 }
 
 export interface Metadata {
@@ -303,63 +326,37 @@ export interface SerializedCandidateState {
     tracks: Array<TrackInfo>;
 }
 
+export interface ItemAttributes {
+    title: null | string;
+    artist: null | string;
+}
+
+export interface ArtistAttributes {
+    artist: string;
+    album_count: number;
+    item_count: number;
+    first_item_added: Date | null;
+    last_item_added: Date | null;
+    first_album_added: Date | null;
+    last_album_added: Date | null;
+}
+
+export interface AlbumRelationships {
+    items: Relationship<"item">;
+}
+
+export interface AlbumAttributes {
+    album: null | string;
+    albumartist: null | string;
+    year: null | number;
+}
+
 export interface JobMeta {
     folder_hash: string;
     folder_path: string;
     job_id: string;
     job_kind: string;
     job_frontend_ref?: null | string;
-}
-
-export interface ItemResponseMinimal {
-    id: number;
-    name: string;
-    path: string;
-    artist: string;
-    year: number;
-    album: string;
-    albumartist: string;
-    album_id: number;
-    isrc?: string;
-    size: number;
-}
-
-export interface ItemSource {
-    source: string;
-    track_id: string;
-    album_id?: string;
-    artist_id?: string;
-    extra?: Record<string, Array<string> | string>;
-}
-
-export interface ItemResponse {
-    id: number;
-    name: string;
-    path: string;
-    artist: string;
-    year: number;
-    album: string;
-    albumartist: string;
-    album_id: number;
-    isrc?: string;
-    size: number;
-    genres: Array<string>;
-    label: string;
-    samplerate: number;
-    bitrate: number;
-    bpm: number;
-    bitdepth: number;
-    channels: number;
-    format: string;
-    encoder_info: string;
-    encoder_settings: string;
-    initial_key: string;
-    length: number;
-    track: number;
-    tracktotal: number;
-    added: number;
-    catalognum: string;
-    sources: Array<ItemSource>;
 }
 
 export interface ItemInfo extends MusicInfo {
@@ -373,17 +370,10 @@ export interface ItemInfo extends MusicInfo {
 }
 
 export interface FileSystemItem {
-    type: 'archive' | 'directory' | 'file';
+    type: "archive" | "directory" | "file";
     full_path: string;
     hash: string;
     is_album: boolean;
-}
-
-export interface AlbumSource {
-    source: string;
-    album_id: string;
-    artist_id?: string;
-    extra?: Record<string, string>;
 }
 
 export interface TrackInfo extends MusicInfo {
@@ -402,3 +392,4 @@ export interface AlbumInfo extends MusicInfo {
     catalognum: null | string;
     albumdisambig: null | string;
 }
+

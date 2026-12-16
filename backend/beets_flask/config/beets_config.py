@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import os
 import shutil
 import sys
@@ -148,6 +146,14 @@ class BeetsFlaskConfig(ConfigExtra[BeetsSchema]):
         We apply some light transformations to make things more convenient.
         """
         super().validate()
+
+        # beets' default form is a space-delimited string ("albumartist album").
+        # Split it, so code reading the config always gets a list.
+        dup_keys = self.data.import_.duplicate_keys
+        if isinstance(dup_keys.album, str):
+            dup_keys.album = dup_keys.album.split()
+        if isinstance(dup_keys.item, str):
+            dup_keys.item = dup_keys.item.split()
 
         # make sure to remove trailing slashes from user configured inbox paths
         # we could also fix this in the frontend, but this was easier.

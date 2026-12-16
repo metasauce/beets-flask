@@ -24,8 +24,6 @@ action_for_all : TaskIdMappingArg[DuplicateAction] = {"*": "remove"}
 ```
 """
 
-from __future__ import annotations
-
 import asyncio
 import logging
 from abc import ABC, abstractmethod
@@ -33,7 +31,8 @@ from collections import defaultdict
 from copy import deepcopy
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, TypedDict, TypeGuard, TypeVar
+from typing import Any, Literal, TypedDict, TypeVar
+lazy from collections.abc import Callable
 
 from beets import autotag, plugins
 from beets.exceptions import UserError
@@ -79,9 +78,6 @@ from .stages import (
     user_query,
 )
 from .states import ProgressState, SessionState
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 # ---------------------------------------------------------------------------- #
 #                               Types and helpers                              #
@@ -160,16 +156,6 @@ class Search(TypedDict):
     search_ids: list[str]
     search_artist: str | None
     search_name: str | None
-
-
-def _is_search(d: Any) -> TypeGuard[Search]:
-    """Check if the given dict is a Search object."""
-    return (
-        d is not None
-        and isinstance(d, dict)
-        and "search_ids" in d
-        and isinstance(d["search_ids"], list)
-    )
 
 
 # ---------------------------------------------------------------------------- #
@@ -290,11 +276,6 @@ class BaseSession(BeetsImportSession, ABC):
         task_state = self.state.get_task_state_for_task_raise(task)
 
         task_state.set_progress(progress)
-
-    def get_task_progress(self, task: BeetsImportTask) -> ProgressState | None:
-        """Get the progress of the task, via this sessions state."""
-        task_state = self.state.get_task_state_for_task(task)
-        return task_state.progress if task_state else None
 
     # -------------------------------- Stages -------------------------------- #
 
@@ -1005,7 +986,7 @@ class AutoImportSession(ImportSession):
         try:
             task_state = self.state.get_task_state_for_task(task)
             distance = float(task_state.best_candidate_state.distance)  # type: ignore
-        except (AttributeError, TypeError):
+        except AttributeError, TypeError:
             distance = 2.0
 
         if not task.candidates or len(task.candidates) == 0:

@@ -1,9 +1,7 @@
-from __future__ import annotations
-
 import asyncio
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal
 
 from watchdog.events import FileMovedEvent, FileSystemEvent
 from watchdog.observers.polling import PollingObserver
@@ -20,9 +18,7 @@ from beets_flask.invoker import enqueue
 from beets_flask.logger import log
 from beets_flask.server.websocket.status import FileSystemUpdate, send_status_update
 from beets_flask.watchdog.eventhandler import AIOEventHandler, AIOWatchdog
-
-if TYPE_CHECKING:
-    from beets_flask.config.schema import InboxFolderSchema
+lazy from beets_flask.config.schema import InboxFolderSchema
 
 # ------------------------------------------------------------------------------------ #
 #                                   init and watchdog                                  #
@@ -234,10 +230,6 @@ def get_inbox_for_path(path: str | Path) -> InboxFolderSchema | None:
 
 def get_inbox_folders() -> list[str]:
     return [i.path for i in get_inboxes()]
-
-
-def is_inbox_folder(path: str) -> bool:
-    return path in get_inbox_folders()
 
 
 def get_inboxes() -> list[InboxFolderSchema]:

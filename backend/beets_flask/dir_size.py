@@ -7,19 +7,14 @@ request does not cancel the shared walk.
 This assumes one event loop per process.
 """
 
-from __future__ import annotations
-
 import asyncio
 import subprocess
 import time
-from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 from cachetools import TTLCache, cached
 
 from beets_flask.logger import log
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 __all__ = ["clear_size_cache", "dir_files", "dir_size"]
 

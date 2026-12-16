@@ -1,9 +1,7 @@
-from __future__ import annotations
-
-from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Self
 from uuid import uuid4
+lazy from collections.abc import Mapping, Sequence
 
 from sqlalchemy import LargeBinary, select
 from sqlalchemy.orm import (

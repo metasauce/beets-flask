@@ -4,8 +4,6 @@ This also includes schemas for beets sections that we need to access in
 beets-flask.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass, field
 from typing import Literal
 

@@ -1,14 +1,9 @@
-from __future__ import annotations
-
 import os
 from hashlib import md5
 from pathlib import Path
-from typing import TYPE_CHECKING
+lazy from re import Pattern
 
-if TYPE_CHECKING:
-    from re import Pattern
-
-    from cachetools import Cache
+lazy from cachetools import Cache
 
 
 def dirhash_c(

@@ -3,15 +3,11 @@
 Also includes and our own derivatives.
 """
 
-from __future__ import annotations
-
 from abc import ABC
 from dataclasses import dataclass
 from typing import (
-    TYPE_CHECKING,
     Any,
     Literal,
-    NamedTuple,
     cast,
 )
 
@@ -29,9 +25,6 @@ from beets.importer import ImportTask as BeetsImportTask
 from beets.library import Album as BeetsAlbum
 from beets.library import Item as BeetsItem
 from beets.library import Library as BeetsLibrary
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 __all__ = [
     "BEETS_DB_MULTI_VALUE_DELIMITER",
@@ -61,19 +54,6 @@ def default_duplicate_action_from_config(config) -> BeetsDuplicateAction:
         BeetsDuplicateAction.choices()
     )
     return BeetsDuplicateAction(choice)  # type: ignore[call-arg]
-
-
-class PromptChoice(NamedTuple):
-    short: str
-    long: str
-    callback: Callable | None
-
-    def serialize(self):
-        return {
-            "short": self.short,
-            "long": self.long,
-            "callback": self.callback.__name__ if self.callback else "None",
-        }
 
 
 @dataclass

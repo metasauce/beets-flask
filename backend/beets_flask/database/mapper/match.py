@@ -5,8 +5,6 @@ be difficult to map to a structured database. To avoid drilling and handle
 deduplication we use mapper classes with a shared context.
 """
 
-from __future__ import annotations
-
 import base64
 
 from beets_flask.database.models.pending import Item
@@ -75,7 +73,7 @@ class AlbumInfoMapper(DBMapper[BeetsAlbumInfo, AlbumInfo]):
         self.track_mapper = TrackInfoMapper()
 
     def _to_db(self, obj: BeetsAlbumInfo, ctx: Context) -> AlbumInfo:
-        data = {k: v for k, v in obj.items()}
+        data = {**obj}
         data.pop("tracks", None)
         return AlbumInfo(
             tracks=[self.track_mapper.to_db(t, ctx) for t in obj.tracks],

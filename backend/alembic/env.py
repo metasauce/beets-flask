@@ -7,7 +7,7 @@ for both autogenerate support and runtime migrations.
 from alembic import context
 
 # Import beets_flask database components
-from beets_flask.config.flask_config import get_flask_config
+from beets_flask.config.server_config import get_server_config
 from beets_flask.database.models.base import Base
 
 # this is the Alembic Config object, which provides
@@ -29,8 +29,8 @@ def get_url() -> str:
         str: The database connection URI.
 
     """
-    flask_config = get_flask_config()
-    return flask_config["DATABASE_URI"]
+    server_config = get_server_config()
+    return server_config["DATABASE_URI"]
 
 
 def run_migrations_offline() -> None:
