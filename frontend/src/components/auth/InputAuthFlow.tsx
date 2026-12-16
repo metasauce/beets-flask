@@ -4,19 +4,22 @@ import { useMutation } from '@tanstack/react-query';
 
 import { completeAuthMutationOptions } from '@/api/auth';
 
-/** PKCE completion step: paste the redirect URL and exchange the code. */
-export function PkceAuthFlow({
+/** Completion step for flows that need a pasted value (redirect URL or code). */
+export function InputAuthFlow({
     provider,
     flowId,
+    flowType,
     onClose,
 }: {
     provider: string;
     flowId: string;
+    flowType: 'pkce' | 'oauth1';
     onClose: () => void;
 }) {
     const complete = useMutation(completeAuthMutationOptions(provider));
     const [redirectUrl, setRedirectUrl] = useState('');
     const authenticated = complete.data?.authenticated ?? false;
+    const isOAuth1 = flowType === 'oauth1';
 
     useEffect(() => {
         if (authenticated) {
@@ -35,8 +38,17 @@ export function PkceAuthFlow({
         <>
             <ol start={3} style={{ margin: 0, paddingLeft: 20 }}>
                 <li>
-                    You will be redirected to a page that fails to load; copy
-                    the full URL from the address bar.
+                    {isOAuth1 ? (
+                        <>
+                            Log in and authorize access on the page that opened.
+                            It shows a verification code. Copy it.
+                        </>
+                    ) : (
+                        <>
+                            You will be redirected to a page that fails to load.
+                            Copy the full URL from the address bar.
+                        </>
+                    )}
                 </li>
                 <li>
                     Paste it into the field below and click
@@ -47,8 +59,12 @@ export function PkceAuthFlow({
                 fullWidth
                 multiline
                 minRows={3}
-                label="Redirect URL"
-                placeholder="https://localhost/?code=...&state=..."
+                label={isOAuth1 ? 'Verification code' : 'Redirect URL'}
+                placeholder={
+                    isOAuth1
+                        ? 'Paste the verification code'
+                        : 'https://localhost/?code=...&state=...'
+                }
                 value={redirectUrl}
                 onChange={(e) => setRedirectUrl(e.target.value)}
                 disabled={complete.isPending}
