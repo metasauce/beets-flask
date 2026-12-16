@@ -9,7 +9,7 @@ compatible or incompatible list.
 ## Integrated
 
 These plugins have explicit integration in beets-flask — dedicated icons,
-art preview endpoints, or source links.
+art preview endpoints, auth flows, or source links.
 
 ### Spotify
 
@@ -40,12 +40,22 @@ The [beetcamp plugin](https://github.com/snejus/beetcamp) has:
 
 - Implements the {ref}`Art extension <art>`
   - Art previews are resolved from the public Bandcamp release page
-  
+
 ### Discogs
 
 The [discogs plugin](https://docs.beets.io/en/latest/plugins/discogs.html) has:
 
 - Implements the {ref}`Art extension <art>`
+
+Not enabled by default.
+
+### Tidal
+
+The [tidal plugin](https://docs.beets.io/en/latest/plugins/tidal.html) has:
+
+- Implements the {ref}`Auth extension <auth>`
+  - Lets you authenticate from the beets-flask web UI instead of running
+    `beet tidal --auth`
 
 Not enabled by default.
 
@@ -107,3 +117,24 @@ All extensions are built on beets-flask's
 
 The Art extension provides cover artwork for external release URLs. It allows
 beets-flask to show artwork previews for releases before they are imported.
+
+(auth)=
+
+### Auth
+
+Some beets plugins require you to authenticate with an external service to use them.
+The Auth extension lets them request that authentication through the beets-flask web UI,
+so you don't need to use the beets CLI directly.
+
+When an enabled plugin needs credentials, the inbox page shows a warning banner
+with an **Authenticate <provider>** button. You can also authenticate or
+re-authenticate providers under **Extensions → Auth** on the Version page.
+
+Authentication uses the PKCE flow:
+
+1. Click **Open login page** and sign in with the provider.
+2. The browser redirects to a page that may fail to load. Copy the full URL from
+   the address bar.
+3. Paste the URL into the dialog and click **Complete**.
+
+The Tidal plugin is currently the only provider using the Auth extension.

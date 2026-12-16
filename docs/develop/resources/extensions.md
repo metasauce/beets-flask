@@ -14,8 +14,8 @@ can consume optional services without knowing their implementation details.
   specific service. Providers live in `beets_flask/extensions/providers/`,
   one module per provider.
 - **Registry** — the list of providers the core consults. Currently a simple
-  hard-coded list per extension type (`ART_SOURCES` for art); adding a
-  provider means one registration line in
+  hard-coded list per extension type (`ART_SOURCES` for art, `AUTH_EXTENSIONS`
+  for auth); adding a provider means one registration line in
   `beets_flask/extensions/providers/__init__.py`.
 
 Consumers in the core (routes, workers) ask each provider in the registry
@@ -31,4 +31,5 @@ modular and make individual capabilities easy to extend.
 :maxdepth: 1
 
 extensions/art.md
+extensions/auth.md
 ```

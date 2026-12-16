@@ -1,7 +1,10 @@
 import asyncio
+import json
 import os
+import secrets
 import time
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import redis
 from rq import Queue
@@ -19,6 +22,40 @@ import_queue = Queue("import", connection=redis_conn, default_timeout=600)
 
 
 queues = [preview_queue, import_queue]
+
+
+_KEY_PREFIX = "store:"
+
+
+def store(value: Any, ttl: int = 600) -> str:
+    """Store a JSON-serializable value and return an opaque id (with a TTL).
+
+    The value expires after ``ttl`` seconds. The returned id is used with
+    :func:`peek` to retrieve the value and :func:`delete` to remove it.
+    """
+    object_id = secrets.token_urlsafe(32)
+    redis_conn.set(
+        f"{_KEY_PREFIX}{object_id}",
+        json.dumps(value),
+        ex=ttl,
+    )
+    return object_id
+
+
+def peek(object_id: str) -> Any | None:
+    """Retrieve a stored value by id without deleting it.
+
+    Returns the stored value, or None if the id is unknown or has expired.
+    """
+    raw = redis_conn.get(f"{_KEY_PREFIX}{object_id}")
+    if raw is None:
+        return None
+    return json.loads(raw)
+
+
+def delete(object_id: str) -> None:
+    """Delete a stored value by id."""
+    redis_conn.delete(f"{_KEY_PREFIX}{object_id}")
 
 
 async def wait_for_job_results(
@@ -67,9 +104,12 @@ async def wait_for_job_results(
 
 
 __all__ = [
+    "delete",
     "import_queue",
+    "peek",
     "preview_queue",
     "queues",
     "redis_conn",
+    "store",
     "wait_for_job_results",
 ]
