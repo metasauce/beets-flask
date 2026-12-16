@@ -16,13 +16,14 @@ extension interface, while concrete implementations live in
 """
 
 from .art import ArtResult, ArtSource
-from .auth import AuthExtension, FlowState, PinData, PkceData
+from .auth import AuthExtension, FlowState, OAuth1Data, PinData, PkceData
 
 __all__ = [
     "ArtResult",
     "ArtSource",
     "AuthExtension",
     "FlowState",
+    "OAuth1Data",
     "PinData",
     "PkceData",
 ]

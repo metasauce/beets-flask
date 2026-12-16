@@ -9,7 +9,12 @@ from typing import Literal, TypedDict, cast
 
 from fastapi import APIRouter, Body
 
-from beets_flask.extensions.auth import AuthExtension, FlowState, PkceData
+from beets_flask.extensions.auth import (
+    AuthExtension,
+    FlowState,
+    PinData,
+    PkceData,
+)
 from beets_flask.extensions.providers import AUTH_EXTENSIONS
 from beets_flask.redis import delete, peek, store
 from beets_flask.server.exceptions import InvalidUsageError
@@ -41,7 +46,7 @@ class AuthFlow(TypedDict):
 
     url: str
     flow_id: str
-    flow_type: Literal["pkce", "pin"]
+    flow_type: Literal["pkce", "pin", "oauth1"]
 
 
 @auth_router.get("/{name}/url")
@@ -58,9 +63,13 @@ def get_authentication_url(name: str) -> AuthFlow:
     except RuntimeError as err:
         raise InvalidUsageError(str(err)) from err
     flow_id = store(flow_state.model_dump())
-    flow_type: Literal["pkce", "pin"] = (
-        "pkce" if isinstance(flow_state, PkceData) else "pin"
-    )
+    flow_type: Literal["pkce", "pin", "oauth1"]
+    if isinstance(flow_state, PkceData):
+        flow_type = "pkce"
+    elif isinstance(flow_state, PinData):
+        flow_type = "pin"
+    else:
+        flow_type = "oauth1"
     return {"url": url, "flow_id": flow_id, "flow_type": flow_type}
 
 
@@ -73,14 +82,15 @@ def complete_authentication(
     """Complete or poll the auth flow for ``name``.
 
     The request body must contain the ``flow_id`` returned by the ``url``
-    endpoint. PKCE flows also require the ``redirect_url``; PIN flows return
+    endpoint. PKCE flows also require the ``redirect_url`` and OAuth1 flows
+    the verifier code in that field; PIN flows return
     ``{"authenticated": False}`` until the user grants access.
     """
     ext = _get_auth_extension(name)
 
     if not flow_id:
         raise InvalidUsageError("Missing required parameter 'flow_id'.")
-    if ext.flow_state_type is PkceData and not redirect_url:
+    if ext.flow_state_type is not PinData and not redirect_url:
         raise InvalidUsageError("Missing required parameter 'redirect_url'.")
 
     stored_state = peek(flow_id)

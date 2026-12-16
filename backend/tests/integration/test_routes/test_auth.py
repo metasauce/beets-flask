@@ -4,11 +4,18 @@ from typing import ClassVar
 
 import pytest
 
-from beets_flask.extensions.auth import AuthExtension, FlowState, PinData, PkceData
+from beets_flask.extensions.auth import (
+    AuthExtension,
+    FlowState,
+    OAuth1Data,
+    PinData,
+    PkceData,
+)
 from beets_flask.server.routes import auth as auth_routes
 
 PKCE = PkceData(code_verifier="verifier", state="state")
 PIN = PinData(pin_id=1)
+OAUTH1 = OAuth1Data(request_token="request-token", request_secret="request-secret")
 
 
 class FakeAuth[StateT: FlowState](AuthExtension[StateT]):
@@ -42,6 +49,11 @@ class FakeAuth[StateT: FlowState](AuthExtension[StateT]):
 class FakePkceAuth(FakeAuth[PkceData]):
     flow_state_type = PkceData
     initial_state: ClassVar[PkceData] = PKCE
+
+
+class FakeOAuth1Auth(FakeAuth[OAuth1Data]):
+    flow_state_type = OAuth1Data
+    initial_state: ClassVar[OAuth1Data] = OAUTH1
 
 
 @pytest.fixture
@@ -94,6 +106,15 @@ class TestAuthUrl:
         response = await client.get("/api_v1/auth/does-not-exist/url")
 
         assert response.status_code == 400
+
+    async def test_returns_oauth1_flow_type(self, client, monkeypatch, fake_redis):
+        auth = FakeOAuth1Auth()
+        monkeypatch.setattr(auth_routes, "AUTH_EXTENSIONS", [auth])
+
+        response = await client.get("/api_v1/auth/fake/url")
+
+        assert response.status_code == 200
+        assert response.json()["flow_type"] == "oauth1"
 
 
 @pytest.mark.asyncio
@@ -183,6 +204,23 @@ class TestAuthComplete:
         assert response.status_code == 200
         assert response.json() == {"authenticated": True}
         assert auth.completed_with == (PIN, None)
+
+    async def test_completes_oauth1_authentication(
+        self, client, monkeypatch, fake_redis
+    ):
+        auth = FakeOAuth1Auth()
+        monkeypatch.setattr(auth_routes, "AUTH_EXTENSIONS", [auth])
+        start = await client.get("/api_v1/auth/fake/url")
+        flow_id = start.json()["flow_id"]
+        payload = {"redirect_url": "verifier-code", "flow_id": flow_id}
+
+        response = await client.post("/api_v1/auth/fake/complete", json=payload)
+
+        assert response.status_code == 200
+        assert response.json() == {"authenticated": True}
+
+        replay = await client.post("/api_v1/auth/fake/complete", json=payload)
+        assert replay.status_code == 400
 
     async def test_unknown_provider_returns_400(self, client):
         response = await client.post(
