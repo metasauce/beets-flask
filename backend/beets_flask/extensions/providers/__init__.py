@@ -8,6 +8,7 @@ from .bandcamp import BandcampArtSource
 from .discogs import DiscogsArtSource
 from .file import FileArtSource
 from .musicbrainz import MusicbrainzArtSource
+from .plexupdate import PlexAuth
 from .spotify import SpotifyArtSource
 from .tidal import TidalAuth
 
@@ -24,9 +25,10 @@ ART_SOURCES = [
 ]
 
 
-type AuthProvider = TidalAuth
+type AuthProvider = PlexAuth | TidalAuth
 
 AUTH_EXTENSIONS: list[AuthProvider] = [
+    PlexAuth(),
     TidalAuth(),
 ]
 
