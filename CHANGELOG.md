@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added auth extension: allows plugins to authenticate using the web UI. This replaces running commands like `beet tidal --auth` on the command line.
   - Added support for tidal plugin
   - Added support for plexupdate plugin
+  - Added support for discogs plugin
+- Discogs art previews can now authenticate with the OAuth token saved by the Discogs auth flow; a configured `discogs.user_token` still takes precedence.
 
 ## [2.0.0] - 26-11-15
 
