@@ -146,6 +146,7 @@ def register_routes(app: FastAPI) -> None:
         docs_url="/docs",
         redoc_url=None,
         openapi_url="/openapi.json",
+        servers=[{"url": "/api_v1"}],
         openapi_tags=[
             {
                 "name": "Artists",
