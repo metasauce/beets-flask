@@ -34,6 +34,7 @@
         "react-window": "^2.5.3",
         "sass": "^1.108.2",
         "socket.io-client": "^4.8.4",
+        "swagger-ui-react": "^5.36.0",
         "wavesurfer.js": "^7.12.12"
     },
     "devDependencies": {
@@ -44,6 +45,7 @@
         "@types/node": "^25.9.9",
         "@types/react": "19.2.17",
         "@types/react-dom": "19.2.3",
+        "@types/swagger-ui-react": "^5.18.0",
         "@typescript-eslint/eslint-plugin": "^8.72.2",
         "@typescript-eslint/parser": "^8.72.2",
         "@vitejs/plugin-react": "^6.3.0",

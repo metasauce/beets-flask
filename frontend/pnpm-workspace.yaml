@@ -1,4 +1,9 @@
 allowBuilds:
   '@parcel/watcher': true
+  '@scarf/scarf': false
   '@swc/core': true
+  '@tree-sitter-grammars/tree-sitter-yaml': false
+  core-js-pure: false
   esbuild: true
+  tree-sitter: false
+  tree-sitter-json: false
