@@ -1,23 +1,19 @@
 import { UserRoundKeyIcon } from 'lucide-react';
 import { useState } from 'react';
-import {
-    Button,
-    DialogContent,
-    Link,
-    Stack,
-    TextField,
-    Typography,
-} from '@mui/material';
+import { Button, DialogContent, Link, Stack, Typography } from '@mui/material';
+import { useMutation } from '@tanstack/react-query';
 
-import { useAuth } from '@/api/auth';
+import { startAuthMutationOptions } from '@/api/auth';
 import { Dialog } from '@/components/common/dialogs';
 import { AuthFlow } from '@/pythonTypes';
 
-/** Modal for the PKCE flow of a single provider.
+import { PinAuthFlow } from './PinAuthFlow';
+import { PkceAuthFlow } from './PkceAuthFlow';
+
+/** Modal for the auth flow of a single provider.
  *
- * 1. "Open login page" starts the flow and opens the provider's login URL.
- * 2. The user pastes the redirect URL they were sent to after logging in.
- * 3. "Complete" exchanges the code for a token and closes the dialog.
+ * Starts the flow, opens the provider's login page and delegates the
+ * completion step to the PKCE or PIN flow component.
  */
 export function AuthDialog({
     provider,
@@ -26,16 +22,14 @@ export function AuthDialog({
     provider: string;
     onClose: () => void;
 }) {
-    const { start, complete } = useAuth(provider);
+    const start = useMutation(startAuthMutationOptions(provider));
     const [flow, setFlow] = useState<AuthFlow | null>(null);
-    const [redirectUrl, setRedirectUrl] = useState('');
     const [popupBlocked, setPopupBlocked] = useState(false);
 
     const handleOpenLogin = () => {
         start.mutate(undefined, {
             onSuccess: (flow) => {
                 setFlow(flow);
-                setRedirectUrl('');
                 // `noopener` would make window.open() return null even when
                 // the popup opens, so drop the opener reference manually to
                 // still detect a blocked popup and offer the URL as a link.
@@ -47,16 +41,6 @@ export function AuthDialog({
             },
         });
     };
-
-    const handleComplete = () => {
-        if (!flow) return;
-        complete.mutate(
-            { flow_id: flow.flow_id, redirect_url: redirectUrl.trim() },
-            { onSuccess: onClose }
-        );
-    };
-
-    const error = start.error ?? complete.error;
 
     const handleClose = (
         _event: object,
@@ -77,20 +61,11 @@ export function AuthDialog({
             <DialogContent>
                 <Stack spacing={2}>
                     <Typography variant="body2">
-                        To use {provider} as a metadata source, log in with your
-                        account:
+                        Log in with your {provider} account to authenticate:
                     </Typography>
                     <ol style={{ margin: 0, paddingLeft: 20 }}>
                         <li>Click &quot;Open login page&quot; below.</li>
                         <li>Log in and approve the access.</li>
-                        <li>
-                            You will be redirected to a page that fails to load;
-                            copy the full URL from the address bar.
-                        </li>
-                        <li>
-                            Paste it into the field below and click
-                            &quot;Complete&quot;.
-                        </li>
                     </ol>
                     <Button
                         variant="contained"
@@ -99,16 +74,22 @@ export function AuthDialog({
                     >
                         {start.isPending ? 'Opening...' : 'Open login page'}
                     </Button>
-                    <TextField
-                        fullWidth
-                        multiline
-                        minRows={3}
-                        label="Redirect URL"
-                        placeholder="https://localhost/?code=...&state=..."
-                        value={redirectUrl}
-                        onChange={(e) => setRedirectUrl(e.target.value)}
-                        disabled={complete.isPending}
-                    />
+                    {flow?.flow_type === 'pkce' && (
+                        <PkceAuthFlow
+                            key={flow.flow_id}
+                            provider={provider}
+                            flowId={flow.flow_id}
+                            onClose={onClose}
+                        />
+                    )}
+                    {flow?.flow_type === 'pin' && (
+                        <PinAuthFlow
+                            key={flow.flow_id}
+                            provider={provider}
+                            flowId={flow.flow_id}
+                            onClose={onClose}
+                        />
+                    )}
                     {popupBlocked && flow && (
                         <Typography variant="body2">
                             Your browser blocked the popup. Open{' '}
@@ -122,20 +103,11 @@ export function AuthDialog({
                             manually.
                         </Typography>
                     )}
-                    {error && (
+                    {start.error && (
                         <Typography variant="body2" color="error">
-                            {error.message}
+                            {start.error.message}
                         </Typography>
                     )}
-                    <Button
-                        variant="contained"
-                        onClick={handleComplete}
-                        disabled={
-                            !flow || !redirectUrl.trim() || complete.isPending
-                        }
-                    >
-                        {complete.isPending ? 'Completing...' : 'Complete'}
-                    </Button>
                 </Stack>
             </DialogContent>
         </Dialog>
