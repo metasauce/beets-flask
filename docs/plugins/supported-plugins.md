@@ -56,6 +56,8 @@ The [tidal plugin](https://docs.beets.io/en/latest/plugins/tidal.html) has:
 - Implements the {ref}`Auth extension <auth>`
   - Lets you authenticate from the beets-flask web UI instead of running
     `beet tidal --auth`
+- Implements the {ref}`Art extension <art>`
+  - Art previews are resolved through the tidal plugin's API
 
 Not enabled by default.
 

@@ -1,15 +1,21 @@
+"""Tidal provider: authentication and album art resolution."""
+
+import asyncio
+import re
 from typing import ClassVar, cast
 
 from beets import plugins as beets_plugins
 from beets.exceptions import UserError
+lazy import aiohttp
 lazy from beets.importer import ImportSession
 
 # Tidal is an optional beets extra, using lazy catches the ImportError on access.
 lazy from beetsplug.tidal import TidalPlugin
+lazy from beetsplug.tidal.api_types import AlbumDocument, ArtworkFile, TidalArtwork
 
 from beets_flask.logger import log
 
-from .. import AuthExtension, PkceData
+from .. import ArtResult, ArtSource, AuthExtension, PkceData
 
 
 class TidalAuth(AuthExtension):
@@ -100,3 +106,79 @@ class TidalAuth(AuthExtension):
         except Exception as err:
             raise RuntimeError(f"Tidal authentication failed: {err}") from err
         session.save_token(session.token)
+
+
+# Anchored via `match` (start of URL), so a matching host cannot be
+# smuggled in via a subdomain, path segment, or query parameter.
+_TIDAL_ALBUM_URL = re.compile(
+    r"https?://(?:listen\.)?tidal\.com/(?:browse/)?album/(\d+)"
+)
+
+
+class TidalArtSource(ArtSource):
+    """Resolve album art for Tidal URLs via the authenticated Tidal API.
+
+    The cover artwork (with file URLs for all sizes) is fetched through the
+    beets tidal plugin's API; small preview sizes are returned first.
+    """
+
+    name: ClassVar[str] = "tidal"
+    priority: ClassVar[int] = 10
+
+    def __init__(self) -> None:
+        # The beets tidal plugin's OAuth session is shared and not thread-safe;
+        # serialise the blocking API calls offloaded to worker threads.
+        self._lock = asyncio.Lock()
+
+    def matches(self, url: str) -> bool:
+        return self._extract_album_id(url) is not None
+
+    async def get_art(
+        self, url: str, session: aiohttp.ClientSession
+    ) -> ArtResult | None:
+        album_id = self._extract_album_id(url)
+        if album_id is None:
+            return None
+
+        # The plugin API is blocking IO (requests); keep it off the event loop.
+        async with self._lock:
+            urls = await asyncio.to_thread(self._fetch_cover_urls, album_id)
+        return ArtResult.from_urls(urls) if urls else None
+
+    def _fetch_cover_urls(self, album_id: str) -> list[str]:
+        """Return cover file URLs for a Tidal album, small previews first."""
+        plugin = TidalAuth.tidal_plugin()
+        if plugin is None:
+            log.info("Tidal plugin not enabled; cannot fetch art for %s", album_id)
+            return []
+
+        try:
+            doc = plugin.api.get_albums(ids=[album_id], include=["coverArt"])
+        except Exception as err:
+            log.warning("Error fetching Tidal album %s: %s", album_id, err)
+            return []
+
+        files = [
+            f
+            for f in self._extract_cover_files(doc)
+            if f.get("href") and int(f["meta"]["width"]) >= 200
+        ]
+        # Smallest first (but skipping tiny thumbnails), so the art route
+        # serves a cheap preview.
+        return [f["href"] for f in sorted(files, key=lambda f: f["meta"]["width"])]
+
+    @staticmethod
+    def _extract_cover_files(doc: AlbumDocument) -> list[ArtworkFile]:
+        """Return the cover artwork file list from an AlbumDocument, or []."""
+        for included in doc.get("included", []):
+            if included["type"] == "artworks":
+                artwork = cast("TidalArtwork", included)
+                attributes = artwork.get("attributes")
+                return attributes.get("files", []) if attributes else []
+        return []
+
+    @staticmethod
+    def _extract_album_id(url: str) -> str | None:
+        """Return the album id from a Tidal album URL, else None."""
+        match = _TIDAL_ALBUM_URL.match(url)
+        return match.group(1) if match else None
