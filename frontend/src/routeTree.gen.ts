@@ -9,62 +9,48 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as ApiDocsRouteImport } from './routes/api-docs'
 import { Route as VersionRouteImport } from './routes/version'
-import { Route as TerminalIndexRouteImport } from './routes/terminal/index'
-import { Route as SessiondraftIndexRouteImport } from './routes/sessiondraft/index'
-import { Route as InboxIndexRouteImport } from './routes/inbox/index'
-import { Route as DebugIndexRouteImport } from './routes/debug/index'
 import { Route as FrontpageIndexRouteImport } from './routes/_frontpage/index'
-import { Route as LibrarySearchRouteImport } from './routes/library/search'
-import { Route as DebugSortable_multiRouteImport } from './routes/debug/sortable_multi'
-import { Route as DebugSortableRouteImport } from './routes/debug/sortable'
-import { Route as DebugJobsRouteImport } from './routes/debug/jobs'
-import { Route as DebugFile_dragRouteImport } from './routes/debug/file_drag'
-import { Route as DebugErrorRouteImport } from './routes/debug/error'
+import { Route as DebugIndexRouteImport } from './routes/debug/index'
 import { Route as DebugAudioRouteImport } from './routes/debug/audio'
+import { Route as DebugErrorRouteImport } from './routes/debug/error'
+import { Route as DebugFile_dragRouteImport } from './routes/debug/file_drag'
+import { Route as DebugJobsRouteImport } from './routes/debug/jobs'
+import { Route as DebugSortableRouteImport } from './routes/debug/sortable'
+import { Route as DebugSortable_multiRouteImport } from './routes/debug/sortable_multi'
+import { Route as InboxIndexRouteImport } from './routes/inbox/index'
+import { Route as LibrarySearchRouteImport } from './routes/library/search'
+import { Route as SessiondraftIndexRouteImport } from './routes/sessiondraft/index'
+import { Route as TerminalIndexRouteImport } from './routes/terminal/index'
+import { Route as DebugDesignButtonsRouteImport } from './routes/debug/design/buttons'
+import { Route as DebugDesignIconsRouteImport } from './routes/debug/design/icons'
+import { Route as DebugDesignLoadingRouteImport } from './routes/debug/design/loading'
+import { Route as InboxFolderPathRouteImport } from './routes/inbox/folder.$path'
+import { Route as InboxTaskTaskIdRouteImport } from './routes/inbox/task.$taskId'
 import { Route as LibraryBrowseIndexRouteImport } from './routes/library/browse/index'
 import { Route as LibraryBrowseAlbumsRouteImport } from './routes/library/browse/albums'
-import { Route as InboxTaskTaskIdRouteImport } from './routes/inbox/task.$taskId'
-import { Route as InboxFolderPathRouteImport } from './routes/inbox/folder.$path'
-import { Route as DebugDesignLoadingRouteImport } from './routes/debug/design/loading'
-import { Route as DebugDesignIconsRouteImport } from './routes/debug/design/icons'
-import { Route as DebugDesignButtonsRouteImport } from './routes/debug/design/buttons'
 import { Route as LibraryBrowseArtistsRouteRouteImport } from './routes/library/browse/artists.route'
+import { Route as InboxFolderPathHashRouteImport } from './routes/inbox/folder_.$path.$hash'
+import { Route as LibraryresourcesAlbumAlbumIdRouteRouteImport } from './routes/library/(resources)/album.$albumId.route'
+import { Route as LibraryresourcesItemItemIdRouteRouteImport } from './routes/library/(resources)/item.$itemId.route'
 import { Route as LibraryBrowseArtistsIndexRouteImport } from './routes/library/browse/artists.index'
 import { Route as LibraryBrowseArtistsArtistRouteImport } from './routes/library/browse/artists.$artist'
-import { Route as InboxFolderPathHashRouteImport } from './routes/inbox/folder_.$path.$hash'
-import { Route as LibraryresourcesItemItemIdRouteRouteImport } from './routes/library/(resources)/item.$itemId.route'
-import { Route as LibraryresourcesAlbumAlbumIdRouteRouteImport } from './routes/library/(resources)/album.$albumId.route'
-import { Route as LibraryresourcesItemItemIdIndexRouteImport } from './routes/library/(resources)/item.$itemId.index'
 import { Route as LibraryresourcesAlbumAlbumIdIndexRouteImport } from './routes/library/(resources)/album.$albumId.index'
-import { Route as LibraryresourcesItemItemIdIdentifierRouteImport } from './routes/library/(resources)/item.$itemId.identifier'
-import { Route as LibraryresourcesItemItemIdBeetsdataRouteImport } from './routes/library/(resources)/item.$itemId.beetsdata'
-import { Route as LibraryresourcesAlbumAlbumIdIdentifierRouteImport } from './routes/library/(resources)/album.$albumId.identifier'
 import { Route as LibraryresourcesAlbumAlbumIdBeetsdataRouteImport } from './routes/library/(resources)/album.$albumId.beetsdata'
+import { Route as LibraryresourcesAlbumAlbumIdIdentifierRouteImport } from './routes/library/(resources)/album.$albumId.identifier'
+import { Route as LibraryresourcesItemItemIdIndexRouteImport } from './routes/library/(resources)/item.$itemId.index'
+import { Route as LibraryresourcesItemItemIdBeetsdataRouteImport } from './routes/library/(resources)/item.$itemId.beetsdata'
+import { Route as LibraryresourcesItemItemIdIdentifierRouteImport } from './routes/library/(resources)/item.$itemId.identifier'
 
+const ApiDocsRoute = ApiDocsRouteImport.update({
+  id: '/api-docs',
+  path: '/api-docs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VersionRoute = VersionRouteImport.update({
   id: '/version',
   path: '/version',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TerminalIndexRoute = TerminalIndexRouteImport.update({
-  id: '/terminal/',
-  path: '/terminal/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SessiondraftIndexRoute = SessiondraftIndexRouteImport.update({
-  id: '/sessiondraft/',
-  path: '/sessiondraft/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InboxIndexRoute = InboxIndexRouteImport.update({
-  id: '/inbox/',
-  path: '/inbox/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebugIndexRoute = DebugIndexRouteImport.update({
-  id: '/debug/',
-  path: '/debug/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FrontpageIndexRoute = FrontpageIndexRouteImport.update({
@@ -72,29 +58,14 @@ const FrontpageIndexRoute = FrontpageIndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const LibrarySearchRoute = LibrarySearchRouteImport.update({
-  id: '/library/search',
-  path: '/library/search',
+const DebugIndexRoute = DebugIndexRouteImport.update({
+  id: '/debug/',
+  path: '/debug/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DebugSortable_multiRoute = DebugSortable_multiRouteImport.update({
-  id: '/debug/sortable_multi',
-  path: '/debug/sortable_multi',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebugSortableRoute = DebugSortableRouteImport.update({
-  id: '/debug/sortable',
-  path: '/debug/sortable',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebugJobsRoute = DebugJobsRouteImport.update({
-  id: '/debug/jobs',
-  path: '/debug/jobs',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebugFile_dragRoute = DebugFile_dragRouteImport.update({
-  id: '/debug/file_drag',
-  path: '/debug/file_drag',
+const DebugAudioRoute = DebugAudioRouteImport.update({
+  id: '/debug/audio',
+  path: '/debug/audio',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DebugErrorRoute = DebugErrorRouteImport.update({
@@ -102,9 +73,69 @@ const DebugErrorRoute = DebugErrorRouteImport.update({
   path: '/debug/error',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DebugAudioRoute = DebugAudioRouteImport.update({
-  id: '/debug/audio',
-  path: '/debug/audio',
+const DebugFile_dragRoute = DebugFile_dragRouteImport.update({
+  id: '/debug/file_drag',
+  path: '/debug/file_drag',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DebugJobsRoute = DebugJobsRouteImport.update({
+  id: '/debug/jobs',
+  path: '/debug/jobs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DebugSortableRoute = DebugSortableRouteImport.update({
+  id: '/debug/sortable',
+  path: '/debug/sortable',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DebugSortable_multiRoute = DebugSortable_multiRouteImport.update({
+  id: '/debug/sortable_multi',
+  path: '/debug/sortable_multi',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InboxIndexRoute = InboxIndexRouteImport.update({
+  id: '/inbox/',
+  path: '/inbox/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LibrarySearchRoute = LibrarySearchRouteImport.update({
+  id: '/library/search',
+  path: '/library/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SessiondraftIndexRoute = SessiondraftIndexRouteImport.update({
+  id: '/sessiondraft/',
+  path: '/sessiondraft/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TerminalIndexRoute = TerminalIndexRouteImport.update({
+  id: '/terminal/',
+  path: '/terminal/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DebugDesignButtonsRoute = DebugDesignButtonsRouteImport.update({
+  id: '/debug/design/buttons',
+  path: '/debug/design/buttons',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DebugDesignIconsRoute = DebugDesignIconsRouteImport.update({
+  id: '/debug/design/icons',
+  path: '/debug/design/icons',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DebugDesignLoadingRoute = DebugDesignLoadingRouteImport.update({
+  id: '/debug/design/loading',
+  path: '/debug/design/loading',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InboxFolderPathRoute = InboxFolderPathRouteImport.update({
+  id: '/inbox/folder/$path',
+  path: '/inbox/folder/$path',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InboxTaskTaskIdRoute = InboxTaskTaskIdRouteImport.update({
+  id: '/inbox/task/$taskId',
+  path: '/inbox/task/$taskId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LibraryBrowseIndexRoute = LibraryBrowseIndexRouteImport.update({
@@ -117,35 +148,27 @@ const LibraryBrowseAlbumsRoute = LibraryBrowseAlbumsRouteImport.update({
   path: '/library/browse/albums',
   getParentRoute: () => rootRouteImport,
 } as any)
-const InboxTaskTaskIdRoute = InboxTaskTaskIdRouteImport.update({
-  id: '/inbox/task/$taskId',
-  path: '/inbox/task/$taskId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InboxFolderPathRoute = InboxFolderPathRouteImport.update({
-  id: '/inbox/folder/$path',
-  path: '/inbox/folder/$path',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebugDesignLoadingRoute = DebugDesignLoadingRouteImport.update({
-  id: '/debug/design/loading',
-  path: '/debug/design/loading',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebugDesignIconsRoute = DebugDesignIconsRouteImport.update({
-  id: '/debug/design/icons',
-  path: '/debug/design/icons',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebugDesignButtonsRoute = DebugDesignButtonsRouteImport.update({
-  id: '/debug/design/buttons',
-  path: '/debug/design/buttons',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const LibraryBrowseArtistsRouteRoute =
   LibraryBrowseArtistsRouteRouteImport.update({
     id: '/library/browse/artists',
     path: '/library/browse/artists',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const InboxFolderPathHashRoute = InboxFolderPathHashRouteImport.update({
+  id: '/inbox/folder_/$path/$hash',
+  path: '/inbox/folder/$path/$hash',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LibraryresourcesAlbumAlbumIdRouteRoute =
+  LibraryresourcesAlbumAlbumIdRouteRouteImport.update({
+    id: '/library/(resources)/album/$albumId',
+    path: '/library/album/$albumId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const LibraryresourcesItemItemIdRouteRoute =
+  LibraryresourcesItemItemIdRouteRouteImport.update({
+    id: '/library/(resources)/item/$itemId',
+    path: '/library/item/$itemId',
     getParentRoute: () => rootRouteImport,
   } as any)
 const LibraryBrowseArtistsIndexRoute =
@@ -160,51 +183,10 @@ const LibraryBrowseArtistsArtistRoute =
     path: '/$artist',
     getParentRoute: () => LibraryBrowseArtistsRouteRoute,
   } as any)
-const InboxFolderPathHashRoute = InboxFolderPathHashRouteImport.update({
-  id: '/inbox/folder_/$path/$hash',
-  path: '/inbox/folder/$path/$hash',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LibraryresourcesItemItemIdRouteRoute =
-  LibraryresourcesItemItemIdRouteRouteImport.update({
-    id: '/library/(resources)/item/$itemId',
-    path: '/library/item/$itemId',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const LibraryresourcesAlbumAlbumIdRouteRoute =
-  LibraryresourcesAlbumAlbumIdRouteRouteImport.update({
-    id: '/library/(resources)/album/$albumId',
-    path: '/library/album/$albumId',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const LibraryresourcesItemItemIdIndexRoute =
-  LibraryresourcesItemItemIdIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => LibraryresourcesItemItemIdRouteRoute,
-  } as any)
 const LibraryresourcesAlbumAlbumIdIndexRoute =
   LibraryresourcesAlbumAlbumIdIndexRouteImport.update({
     id: '/',
     path: '/',
-    getParentRoute: () => LibraryresourcesAlbumAlbumIdRouteRoute,
-  } as any)
-const LibraryresourcesItemItemIdIdentifierRoute =
-  LibraryresourcesItemItemIdIdentifierRouteImport.update({
-    id: '/identifier',
-    path: '/identifier',
-    getParentRoute: () => LibraryresourcesItemItemIdRouteRoute,
-  } as any)
-const LibraryresourcesItemItemIdBeetsdataRoute =
-  LibraryresourcesItemItemIdBeetsdataRouteImport.update({
-    id: '/beetsdata',
-    path: '/beetsdata',
-    getParentRoute: () => LibraryresourcesItemItemIdRouteRoute,
-  } as any)
-const LibraryresourcesAlbumAlbumIdIdentifierRoute =
-  LibraryresourcesAlbumAlbumIdIdentifierRouteImport.update({
-    id: '/identifier',
-    path: '/identifier',
     getParentRoute: () => LibraryresourcesAlbumAlbumIdRouteRoute,
   } as any)
 const LibraryresourcesAlbumAlbumIdBeetsdataRoute =
@@ -213,8 +195,33 @@ const LibraryresourcesAlbumAlbumIdBeetsdataRoute =
     path: '/beetsdata',
     getParentRoute: () => LibraryresourcesAlbumAlbumIdRouteRoute,
   } as any)
+const LibraryresourcesAlbumAlbumIdIdentifierRoute =
+  LibraryresourcesAlbumAlbumIdIdentifierRouteImport.update({
+    id: '/identifier',
+    path: '/identifier',
+    getParentRoute: () => LibraryresourcesAlbumAlbumIdRouteRoute,
+  } as any)
+const LibraryresourcesItemItemIdIndexRoute =
+  LibraryresourcesItemItemIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => LibraryresourcesItemItemIdRouteRoute,
+  } as any)
+const LibraryresourcesItemItemIdBeetsdataRoute =
+  LibraryresourcesItemItemIdBeetsdataRouteImport.update({
+    id: '/beetsdata',
+    path: '/beetsdata',
+    getParentRoute: () => LibraryresourcesItemItemIdRouteRoute,
+  } as any)
+const LibraryresourcesItemItemIdIdentifierRoute =
+  LibraryresourcesItemItemIdIdentifierRouteImport.update({
+    id: '/identifier',
+    path: '/identifier',
+    getParentRoute: () => LibraryresourcesItemItemIdRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
+  '/api-docs': typeof ApiDocsRoute
   '/version': typeof VersionRoute
   '/debug/audio': typeof DebugAudioRoute
   '/debug/error': typeof DebugErrorRoute
@@ -249,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/library/item/$itemId/': typeof LibraryresourcesItemItemIdIndexRoute
 }
 export interface FileRoutesByTo {
+  '/api-docs': typeof ApiDocsRoute
   '/version': typeof VersionRoute
   '/debug/audio': typeof DebugAudioRoute
   '/debug/error': typeof DebugErrorRoute
@@ -281,6 +289,7 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/api-docs': typeof ApiDocsRoute
   '/version': typeof VersionRoute
   '/debug/audio': typeof DebugAudioRoute
   '/debug/error': typeof DebugErrorRoute
@@ -317,6 +326,7 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/api-docs'
     | '/version'
     | '/debug/audio'
     | '/debug/error'
@@ -351,6 +361,7 @@ export interface FileRouteTypes {
     | '/library/item/$itemId/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/api-docs'
     | '/version'
     | '/debug/audio'
     | '/debug/error'
@@ -382,6 +393,7 @@ export interface FileRouteTypes {
     | '/library/item/$itemId'
   id:
     | '__root__'
+    | '/api-docs'
     | '/version'
     | '/debug/audio'
     | '/debug/error'
@@ -417,6 +429,7 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  ApiDocsRoute: typeof ApiDocsRoute
   VersionRoute: typeof VersionRoute
   DebugAudioRoute: typeof DebugAudioRoute
   DebugErrorRoute: typeof DebugErrorRoute
@@ -445,39 +458,18 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/api-docs': {
+      id: '/api-docs'
+      path: '/api-docs'
+      fullPath: '/api-docs'
+      preLoaderRoute: typeof ApiDocsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/version': {
       id: '/version'
       path: '/version'
       fullPath: '/version'
       preLoaderRoute: typeof VersionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/terminal/': {
-      id: '/terminal/'
-      path: '/terminal'
-      fullPath: '/terminal/'
-      preLoaderRoute: typeof TerminalIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessiondraft/': {
-      id: '/sessiondraft/'
-      path: '/sessiondraft'
-      fullPath: '/sessiondraft/'
-      preLoaderRoute: typeof SessiondraftIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/inbox/': {
-      id: '/inbox/'
-      path: '/inbox'
-      fullPath: '/inbox/'
-      preLoaderRoute: typeof InboxIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debug/': {
-      id: '/debug/'
-      path: '/debug'
-      fullPath: '/debug/'
-      preLoaderRoute: typeof DebugIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_frontpage/': {
@@ -487,39 +479,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FrontpageIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/library/search': {
-      id: '/library/search'
-      path: '/library/search'
-      fullPath: '/library/search'
-      preLoaderRoute: typeof LibrarySearchRouteImport
+    '/debug/': {
+      id: '/debug/'
+      path: '/debug'
+      fullPath: '/debug/'
+      preLoaderRoute: typeof DebugIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/debug/sortable_multi': {
-      id: '/debug/sortable_multi'
-      path: '/debug/sortable_multi'
-      fullPath: '/debug/sortable_multi'
-      preLoaderRoute: typeof DebugSortable_multiRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debug/sortable': {
-      id: '/debug/sortable'
-      path: '/debug/sortable'
-      fullPath: '/debug/sortable'
-      preLoaderRoute: typeof DebugSortableRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debug/jobs': {
-      id: '/debug/jobs'
-      path: '/debug/jobs'
-      fullPath: '/debug/jobs'
-      preLoaderRoute: typeof DebugJobsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debug/file_drag': {
-      id: '/debug/file_drag'
-      path: '/debug/file_drag'
-      fullPath: '/debug/file_drag'
-      preLoaderRoute: typeof DebugFile_dragRouteImport
+    '/debug/audio': {
+      id: '/debug/audio'
+      path: '/debug/audio'
+      fullPath: '/debug/audio'
+      preLoaderRoute: typeof DebugAudioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/debug/error': {
@@ -529,11 +500,95 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DebugErrorRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/debug/audio': {
-      id: '/debug/audio'
-      path: '/debug/audio'
-      fullPath: '/debug/audio'
-      preLoaderRoute: typeof DebugAudioRouteImport
+    '/debug/file_drag': {
+      id: '/debug/file_drag'
+      path: '/debug/file_drag'
+      fullPath: '/debug/file_drag'
+      preLoaderRoute: typeof DebugFile_dragRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/debug/jobs': {
+      id: '/debug/jobs'
+      path: '/debug/jobs'
+      fullPath: '/debug/jobs'
+      preLoaderRoute: typeof DebugJobsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/debug/sortable': {
+      id: '/debug/sortable'
+      path: '/debug/sortable'
+      fullPath: '/debug/sortable'
+      preLoaderRoute: typeof DebugSortableRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/debug/sortable_multi': {
+      id: '/debug/sortable_multi'
+      path: '/debug/sortable_multi'
+      fullPath: '/debug/sortable_multi'
+      preLoaderRoute: typeof DebugSortable_multiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inbox/': {
+      id: '/inbox/'
+      path: '/inbox'
+      fullPath: '/inbox/'
+      preLoaderRoute: typeof InboxIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/library/search': {
+      id: '/library/search'
+      path: '/library/search'
+      fullPath: '/library/search'
+      preLoaderRoute: typeof LibrarySearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sessiondraft/': {
+      id: '/sessiondraft/'
+      path: '/sessiondraft'
+      fullPath: '/sessiondraft/'
+      preLoaderRoute: typeof SessiondraftIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terminal/': {
+      id: '/terminal/'
+      path: '/terminal'
+      fullPath: '/terminal/'
+      preLoaderRoute: typeof TerminalIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/debug/design/buttons': {
+      id: '/debug/design/buttons'
+      path: '/debug/design/buttons'
+      fullPath: '/debug/design/buttons'
+      preLoaderRoute: typeof DebugDesignButtonsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/debug/design/icons': {
+      id: '/debug/design/icons'
+      path: '/debug/design/icons'
+      fullPath: '/debug/design/icons'
+      preLoaderRoute: typeof DebugDesignIconsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/debug/design/loading': {
+      id: '/debug/design/loading'
+      path: '/debug/design/loading'
+      fullPath: '/debug/design/loading'
+      preLoaderRoute: typeof DebugDesignLoadingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inbox/folder/$path': {
+      id: '/inbox/folder/$path'
+      path: '/inbox/folder/$path'
+      fullPath: '/inbox/folder/$path'
+      preLoaderRoute: typeof InboxFolderPathRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inbox/task/$taskId': {
+      id: '/inbox/task/$taskId'
+      path: '/inbox/task/$taskId'
+      fullPath: '/inbox/task/$taskId'
+      preLoaderRoute: typeof InboxTaskTaskIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/library/browse/': {
@@ -550,46 +605,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryBrowseAlbumsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/inbox/task/$taskId': {
-      id: '/inbox/task/$taskId'
-      path: '/inbox/task/$taskId'
-      fullPath: '/inbox/task/$taskId'
-      preLoaderRoute: typeof InboxTaskTaskIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/inbox/folder/$path': {
-      id: '/inbox/folder/$path'
-      path: '/inbox/folder/$path'
-      fullPath: '/inbox/folder/$path'
-      preLoaderRoute: typeof InboxFolderPathRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debug/design/loading': {
-      id: '/debug/design/loading'
-      path: '/debug/design/loading'
-      fullPath: '/debug/design/loading'
-      preLoaderRoute: typeof DebugDesignLoadingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debug/design/icons': {
-      id: '/debug/design/icons'
-      path: '/debug/design/icons'
-      fullPath: '/debug/design/icons'
-      preLoaderRoute: typeof DebugDesignIconsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debug/design/buttons': {
-      id: '/debug/design/buttons'
-      path: '/debug/design/buttons'
-      fullPath: '/debug/design/buttons'
-      preLoaderRoute: typeof DebugDesignButtonsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/library/browse/artists': {
       id: '/library/browse/artists'
       path: '/library/browse/artists'
       fullPath: '/library/browse/artists'
       preLoaderRoute: typeof LibraryBrowseArtistsRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inbox/folder_/$path/$hash': {
+      id: '/inbox/folder_/$path/$hash'
+      path: '/inbox/folder/$path/$hash'
+      fullPath: '/inbox/folder/$path/$hash'
+      preLoaderRoute: typeof InboxFolderPathHashRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/library/(resources)/album/$albumId': {
+      id: '/library/(resources)/album/$albumId'
+      path: '/library/album/$albumId'
+      fullPath: '/library/album/$albumId'
+      preLoaderRoute: typeof LibraryresourcesAlbumAlbumIdRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/library/(resources)/item/$itemId': {
+      id: '/library/(resources)/item/$itemId'
+      path: '/library/item/$itemId'
+      fullPath: '/library/item/$itemId'
+      preLoaderRoute: typeof LibraryresourcesItemItemIdRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/library/browse/artists/': {
@@ -606,34 +647,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryBrowseArtistsArtistRouteImport
       parentRoute: typeof LibraryBrowseArtistsRouteRoute
     }
-    '/inbox/folder_/$path/$hash': {
-      id: '/inbox/folder_/$path/$hash'
-      path: '/inbox/folder/$path/$hash'
-      fullPath: '/inbox/folder/$path/$hash'
-      preLoaderRoute: typeof InboxFolderPathHashRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/library/(resources)/item/$itemId': {
-      id: '/library/(resources)/item/$itemId'
-      path: '/library/item/$itemId'
-      fullPath: '/library/item/$itemId'
-      preLoaderRoute: typeof LibraryresourcesItemItemIdRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/library/(resources)/album/$albumId': {
-      id: '/library/(resources)/album/$albumId'
-      path: '/library/album/$albumId'
-      fullPath: '/library/album/$albumId'
-      preLoaderRoute: typeof LibraryresourcesAlbumAlbumIdRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/library/(resources)/item/$itemId/': {
-      id: '/library/(resources)/item/$itemId/'
-      path: '/'
-      fullPath: '/library/item/$itemId/'
-      preLoaderRoute: typeof LibraryresourcesItemItemIdIndexRouteImport
-      parentRoute: typeof LibraryresourcesItemItemIdRouteRoute
-    }
     '/library/(resources)/album/$albumId/': {
       id: '/library/(resources)/album/$albumId/'
       path: '/'
@@ -641,11 +654,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryresourcesAlbumAlbumIdIndexRouteImport
       parentRoute: typeof LibraryresourcesAlbumAlbumIdRouteRoute
     }
-    '/library/(resources)/item/$itemId/identifier': {
-      id: '/library/(resources)/item/$itemId/identifier'
+    '/library/(resources)/album/$albumId/beetsdata': {
+      id: '/library/(resources)/album/$albumId/beetsdata'
+      path: '/beetsdata'
+      fullPath: '/library/album/$albumId/beetsdata'
+      preLoaderRoute: typeof LibraryresourcesAlbumAlbumIdBeetsdataRouteImport
+      parentRoute: typeof LibraryresourcesAlbumAlbumIdRouteRoute
+    }
+    '/library/(resources)/album/$albumId/identifier': {
+      id: '/library/(resources)/album/$albumId/identifier'
       path: '/identifier'
-      fullPath: '/library/item/$itemId/identifier'
-      preLoaderRoute: typeof LibraryresourcesItemItemIdIdentifierRouteImport
+      fullPath: '/library/album/$albumId/identifier'
+      preLoaderRoute: typeof LibraryresourcesAlbumAlbumIdIdentifierRouteImport
+      parentRoute: typeof LibraryresourcesAlbumAlbumIdRouteRoute
+    }
+    '/library/(resources)/item/$itemId/': {
+      id: '/library/(resources)/item/$itemId/'
+      path: '/'
+      fullPath: '/library/item/$itemId/'
+      preLoaderRoute: typeof LibraryresourcesItemItemIdIndexRouteImport
       parentRoute: typeof LibraryresourcesItemItemIdRouteRoute
     }
     '/library/(resources)/item/$itemId/beetsdata': {
@@ -655,19 +682,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryresourcesItemItemIdBeetsdataRouteImport
       parentRoute: typeof LibraryresourcesItemItemIdRouteRoute
     }
-    '/library/(resources)/album/$albumId/identifier': {
-      id: '/library/(resources)/album/$albumId/identifier'
+    '/library/(resources)/item/$itemId/identifier': {
+      id: '/library/(resources)/item/$itemId/identifier'
       path: '/identifier'
-      fullPath: '/library/album/$albumId/identifier'
-      preLoaderRoute: typeof LibraryresourcesAlbumAlbumIdIdentifierRouteImport
-      parentRoute: typeof LibraryresourcesAlbumAlbumIdRouteRoute
-    }
-    '/library/(resources)/album/$albumId/beetsdata': {
-      id: '/library/(resources)/album/$albumId/beetsdata'
-      path: '/beetsdata'
-      fullPath: '/library/album/$albumId/beetsdata'
-      preLoaderRoute: typeof LibraryresourcesAlbumAlbumIdBeetsdataRouteImport
-      parentRoute: typeof LibraryresourcesAlbumAlbumIdRouteRoute
+      fullPath: '/library/item/$itemId/identifier'
+      preLoaderRoute: typeof LibraryresourcesItemItemIdIdentifierRouteImport
+      parentRoute: typeof LibraryresourcesItemItemIdRouteRoute
     }
   }
 }
@@ -730,6 +750,7 @@ const LibraryresourcesItemItemIdRouteRouteWithChildren =
   )
 
 const rootRouteChildren: RootRouteChildren = {
+  ApiDocsRoute: ApiDocsRoute,
   VersionRoute: VersionRoute,
   DebugAudioRoute: DebugAudioRoute,
   DebugErrorRoute: DebugErrorRoute,

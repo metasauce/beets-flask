@@ -1,0 +1,295 @@
+@function tint($color, $amount) {
+    @return color-mix(in srgb, #{$color} #{$amount}, transparent);
+}
+
+$primary: var(--swagger-primary, #ed41c3);
+$primary-light: var(--swagger-primary-light, #f5a0d5);
+$secondary: var(--swagger-secondary, #20f5f1);
+$text: var(--swagger-text, #ffffff);
+$muted: var(--swagger-muted, #acb3b9);
+$paper: var(--swagger-paper, #181a1c);
+$background: var(--swagger-background, #000000);
+$danger: #e06c75;
+$ink: #080a0b;
+$border: tint($muted, 22%);
+$mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+@mixin method($color) {
+    background: tint($color, 7%) !important;
+    border-color: tint($color, 28%) !important;
+
+    .opblock-summary {
+        border-color: tint($color, 28%) !important;
+    }
+
+    .opblock-summary-method {
+        background: $color !important;
+        color: $ink !important;
+    }
+
+    .opblock-section-header {
+        background: tint($color, 10%) !important;
+        border-color: tint($color, 28%) !important;
+
+        .tab-header .tab-item.active h4 span:after,
+        .tab-header .tab-item .opblock-title span:after {
+            background: $color !important;
+        }
+    }
+
+    .opblock-body > .opblock-description-wrapper,
+    .opblock-body > .opblock-title_normal {
+        border-top-color: tint($color, 28%) !important;
+    }
+}
+
+@mixin inline-code {
+    background: tint($primary, 12%);
+    border-radius: 4px;
+    color: $primary-light;
+    padding: 0 5px;
+}
+
+html.dark-mode {
+    background: $background;
+}
+
+html.dark-mode .beets-swagger .swagger-ui {
+    background: transparent;
+    color: $text;
+    font-family: inherit;
+    font-size: 14px;
+
+    // The app's global stylesheet gives every <main> a viewport-sized box;
+    // Swagger renders its operation list inside one.
+    main {
+        width: auto;
+        height: auto;
+    }
+
+    .topbar,
+    .info,
+    .scheme-container {
+        display: none;
+    }
+
+    .wrapper {
+        max-width: none;
+        padding: 0;
+    }
+
+    select,
+    input,
+    textarea {
+        background-color: color-mix(
+            in srgb,
+            $background 70%,
+            $paper
+        ) !important;
+        border-color: $border !important;
+        color: $text !important;
+        font-family: inherit;
+    }
+
+    option {
+        background: $paper;
+        color: $text;
+    }
+
+    .btn {
+        font-family: inherit;
+    }
+
+    .btn.execute {
+        background: $primary !important;
+        border-color: $primary !important;
+        color: $ink !important;
+
+        &:hover {
+            background: $primary-light !important;
+            border-color: $primary-light !important;
+        }
+    }
+
+    .btn.btn-clear {
+        border-color: $muted;
+        color: $muted;
+
+        &:hover {
+            border-color: $text;
+            color: $text;
+        }
+    }
+
+    .opblock-tag {
+        border-bottom-color: tint($primary, 30%);
+        color: $text;
+        font-family: inherit;
+
+        &:hover {
+            background: tint($primary, 6%);
+        }
+
+        small {
+            color: $muted;
+            font-family: inherit;
+        }
+
+        a.link {
+            color: $secondary;
+        }
+    }
+
+    .opblock.opblock-get {
+        @include method($secondary);
+    }
+
+    .opblock.opblock-patch {
+        @include method($primary);
+    }
+
+    .opblock.opblock-delete {
+        @include method($danger);
+    }
+
+    .opblock.opblock-post {
+        @include method(#a0d582);
+    }
+
+    .opblock.opblock-put {
+        @include method(#ebcb8c);
+    }
+
+    .opblock.opblock-head,
+    .opblock.opblock-options {
+        @include method($muted);
+    }
+
+    .opblock-summary-method {
+        font-family: $mono;
+        text-shadow: none;
+    }
+
+    .opblock-summary-path,
+    .opblock-summary-operation-id,
+    .opblock-summary-path__deprecated,
+    .parameter__name,
+    .response-col_status {
+        color: $text;
+        font-family: $mono;
+    }
+
+    .opblock-summary-description,
+    .parameter__in,
+    .parameter__empty_value_toggle,
+    .response-col_description,
+    .response-col_links {
+        color: $muted;
+    }
+
+    .opblock-control-arrow,
+    .expand-operation {
+        color: $muted;
+        opacity: 1;
+    }
+
+    .opblock-section-header {
+        box-shadow: none !important;
+
+        h4,
+        label {
+            color: $text;
+            font-family: inherit;
+        }
+
+        .try-out__btn {
+            border-color: $muted;
+            box-shadow: none;
+            color: $text;
+
+            &.cancel {
+                border-color: $danger;
+                color: $danger;
+            }
+        }
+    }
+
+    .opblock-body {
+        color: $muted;
+
+        .opblock-description-wrapper p {
+            color: $muted;
+        }
+
+        table thead {
+            td,
+            th {
+                border-color: $border !important;
+                color: $text;
+            }
+        }
+    }
+
+    .parameter__name.required span,
+    .parameter__name.required:after,
+    .model .property-row.required .star {
+        color: $danger;
+    }
+
+    .parameter__type {
+        color: $primary-light;
+        font-family: $mono;
+    }
+
+    .response-control-media-type__accept-message {
+        color: $muted !important;
+    }
+
+    .response-control-media-type__accept-message code,
+    .markdown code,
+    .renderedMarkdown code {
+        @include inline-code;
+    }
+
+    .responses-inner {
+        h4,
+        h5 {
+            color: $text;
+        }
+    }
+
+    pre.microlight {
+        background: color-mix(in srgb, $background 70%, $paper) !important;
+        border: 1px solid $border;
+        color: $text !important;
+        font-family: $mono;
+    }
+
+    .curl-command .btn {
+        background: tint($text, 6%) !important;
+        border-color: $border !important;
+        color: $muted !important;
+
+        &.active {
+            background: tint($secondary, 12%) !important;
+            color: $secondary !important;
+        }
+    }
+
+    .model-box,
+    .json-schema-2020-12:not(.json-schema-2020-12--embedded),
+    section.models .model-container {
+        background: $paper;
+    }
+
+    .model-box .model,
+    .model-box .model-title,
+    .json-schema-2020-12__title,
+    .model-box-control:not(.prop) {
+        color: $text;
+    }
+
+    .model .prop-type {
+        color: $primary-light;
+    }
+}

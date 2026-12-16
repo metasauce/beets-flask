@@ -1,4 +1,4 @@
-import { BookOpenIcon, BugIcon } from 'lucide-react';
+import { BookOpenIcon, BracesIcon, BugIcon } from 'lucide-react';
 import { Box, Link, Typography, useTheme } from '@mui/material';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
@@ -210,6 +210,10 @@ function Footer() {
                 <BookOpenIcon size={theme.iconSize.lg} />
                 <Typography variant="caption">&nbsp;Documentation</Typography>
             </Link>
+            <InternalLink to="/api-docs" variant="body2">
+                <BracesIcon size={theme.iconSize.lg} />
+                <Typography variant="caption">&nbsp;API</Typography>
+            </InternalLink>
             <Link
                 href="https://github.com/metasauce/beets-flask"
                 target="_blank"
