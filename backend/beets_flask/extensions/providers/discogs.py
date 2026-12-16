@@ -17,6 +17,7 @@ lazy from beetsplug.discogs import (
     Client,
     DiscogsPlugin,
 )
+lazy from oauthlib.oauth1 import Client as OAuth1Client
 
 from beets_flask.config import get_config
 from beets_flask.extensions.art import ArtResult, ArtSource
@@ -38,9 +39,8 @@ class DiscogsArtSource(ArtSource):
 
     See https://www.discogs.com/developers
 
-    The API allows unauthenticated lookups with a lower rate limit. A
-    configured ``discogs.user_token`` (from the beets discogs plugin) is
-    sent when present to raise that limit, but is not required.
+    Requests are authenticated with a configured ``discogs.user_token`` or
+    with the OAuth1 token saved by the auth extension's Discogs flow.
     """
 
     name: ClassVar[str] = "discogs"
@@ -57,12 +57,10 @@ class DiscogsArtSource(ArtSource):
         if release_id is None:
             return None
 
-        token = _user_token()
-        headers = {"Authorization": f"Discogs token={token}"} if token else {}
+        request_url = f"{self.api_base}/releases/{release_id}"
+        headers = _discogs_auth_headers(request_url)
 
-        async with session.get(
-            f"{self.api_base}/releases/{release_id}", headers=headers
-        ) as response:
+        async with session.get(request_url, headers=headers) as response:
             if response.status != 200:
                 log.info(
                     "Discogs API returned status %s for release %s",
@@ -170,15 +168,25 @@ def _discogs_config(key: str, default: str = "") -> str:
     return get_config().beets_config["discogs"][key].get(default)  # type: ignore[call-overload]
 
 
+def _discogs_auth_headers(url: str) -> dict[str, str]:
+    """Return Discogs auth headers for ``url``, or empty headers if unavailable."""
+    if user_token := _discogs_config("user_token"):
+        return {"Authorization": f"Discogs token={user_token}"}
+
+    try:
+        token_data = json.loads(DiscogsAuth._tokenfile().read_text())
+        signer = OAuth1Client(
+            _discogs_config("apikey", API_KEY),
+            client_secret=_discogs_config("apisecret", API_SECRET),
+            resource_owner_key=token_data["token"],
+            resource_owner_secret=token_data["secret"],
+        )
+    except OSError, ValueError, KeyError, TypeError:
+        return {}
+    return dict(signer.sign(url, http_method="GET")[1])
+
+
 def _release_id(url: str) -> str | None:
     """Return the release id for a Discogs release URL, else None."""
     match = _DISCOGS_RELEASE_URL.match(url)
     return match.group(1) if match else None
-
-
-def _user_token() -> str:
-    """Return the configured beets discogs user token, or an empty string."""
-    try:
-        return get_config().beets_config["discogs"]["user_token"].as_str()
-    except ConfigError:
-        return ""

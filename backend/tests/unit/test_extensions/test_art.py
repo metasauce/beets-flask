@@ -13,6 +13,7 @@ from mediafile import Image, MediaFile
 
 from beets_flask.extensions.art import ArtResult, ArtSource
 from beets_flask.extensions.providers import ART_SOURCES
+from beets_flask.extensions.providers import discogs as discogs_module
 from beets_flask.extensions.providers.bandcamp import BandcampArtSource
 from beets_flask.extensions.providers.discogs import DiscogsArtSource
 from beets_flask.extensions.providers.file import FileArtSource
@@ -291,6 +292,16 @@ class TestFileArtSourceGetArt:
         assert result is None
 
 
+class FakeSigner:
+    def __init__(self, *args, **kwargs) -> None:
+        pass
+
+    def sign(
+        self, uri: str, http_method: str = "GET"
+    ) -> tuple[str, dict[str, str], None]:
+        return uri, {"Authorization": "OAuth signed-test"}, None
+
+
 class TestDiscogsArtSourceGetArt:
     release_id = "249504"
     url = f"https://www.discogs.com/release/{release_id}"
@@ -369,7 +380,8 @@ class TestDiscogsArtSourceGetArt:
     @pytest.mark.asyncio
     async def test_authorization_header(self, monkeypatch, token, expected):
         monkeypatch.setattr(
-            "beets_flask.extensions.providers.discogs._user_token", lambda: token
+            "beets_flask.extensions.providers.discogs._discogs_config",
+            lambda key, default="": token if key == "user_token" else default,
         )
         received: dict[str, str] = {}
 
@@ -380,6 +392,29 @@ class TestDiscogsArtSourceGetArt:
         await self.get_art(release)
 
         assert received["authorization"] == expected
+
+    @pytest.mark.asyncio
+    async def test_oauth1_authorization_header(self, monkeypatch, tmp_path):
+        tokenfile = tmp_path / "discogs_token.json"
+        tokenfile.write_text(
+            json.dumps({"token": "access-token", "secret": "access-secret"})
+        )
+        monkeypatch.setattr(
+            discogs_module.DiscogsAuth,
+            "_tokenfile",
+            staticmethod(lambda: tokenfile),
+        )
+        monkeypatch.setitem(discogs_module.__dict__, "API_KEY", "consumer-key")
+        monkeypatch.setitem(discogs_module.__dict__, "API_SECRET", "consumer-secret")
+        monkeypatch.setitem(discogs_module.__dict__, "OAuth1Client", FakeSigner)
+        received: dict[str, str] = {}
+
+        async def release(request: web.Request) -> web.Response:
+            received["authorization"] = request.headers.get("Authorization", "")
+            return web.json_response({"images": [{"uri": "full", "uri150": "thumb"}]})
+
+        assert await self.get_art(release) == ArtResult.from_urls(["thumb", "full"])
+        assert received["authorization"] == "OAuth signed-test"
 
 
 class TestBandcampArtSourceGetArt:
