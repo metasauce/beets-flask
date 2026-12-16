@@ -1,76 +1,75 @@
-"""Auth extension: Provides generic authentication support for plugins that need it.
+"""Auth extension: generic authentication support for plugins that need it.
 
-Some plugins needs authentication to access their API or work at all, e.g. tidal needs
-you to run `beet tidal --auth`
+Some plugins need authentication to access their API, e.g. tidal needs you to
+run `beet tidal --auth`. Providers implement an interactive browser login:
+either an OAuth PKCE redirect flow or a PIN flow that polls the service until
+the user approves access.
 """
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
 from typing import ClassVar
 
+from pydantic import BaseModel, ConfigDict
 
-@dataclass(frozen=True)
-class PkceData:
+
+class FlowState(BaseModel):
+    """Base model for JSON-serializable auth flow state."""
+
+    model_config = ConfigDict(frozen=True)
+
+
+class PkceData(FlowState):
     """Sensitive PKCE flow state (RFC 7636).
 
-    The ``code_verifier`` is required to redeem the authorization code, and
-    ``state`` binds the redirect URL to the flow (CSRF). Together they make
-    the flow stateless across processes: they must be persisted server-side
-    between the two steps and must never reach the client.
+    ``code_verifier`` redeems the authorization code and ``state`` binds the
+    redirect to the flow (CSRF). Persist both server-side between the two
+    steps; never send them to the client.
     """
 
     code_verifier: str
     state: str
 
 
-class AuthExtension(ABC):
+class PinData(FlowState):
+    """Flow state for a PIN login; ``pin_id`` is polled until access is granted."""
+
+    pin_id: int
+
+
+class AuthExtension[StateT: FlowState](ABC):
     """Interface for an authentication extension.
 
-    Provides a way to check for authentication and to perform authentication if needed.
+    A browser login happens in two steps:
 
-    Only the PKCE flow (see RFC 7636) is supported right now: the user authenticates in
-    their browser, and the resulting authorization code is exchanged for a token.
-    Extensions implement this as two steps:
+    1. :meth:`start_authentication` returns the flow state and the URL the
+       user must visit. The caller stores the state server-side and gives the
+       client only an opaque id.
+    2. :meth:`complete_authentication` advances the flow. For PKCE, pass the
+       redirect URL with the authorization code. For PIN, it returns ``False``
+       until the user approves, then ``True`` once credentials are stored.
 
-    1. :meth:`start_authentication` returns the sensitive :class:`PkceData`
-       plus the URL the user must visit.
-    2. After the user logs in, the service redirects back to a URL
-       containing an authorization code. The caller passes that redirect
-       URL (together with the flow state) to
-       :meth:`complete_authentication`, which exchanges the code for a
-       token and persists it.
-
-    The extension itself does not persist any state; the caller is
-    responsible for keeping the (sensitive) flow state server-side between
-    the two steps, e.g. in the app's storage backend.
-
-    Other flows (e.g. client credentials) may be added later if a plugin
-    requires them.
+    The extension does not persist state itself, the caller is responsible for storing
+    it server-side between the two steps.
     """
 
     name: ClassVar[str]
+    flow_state_type: ClassVar[type[FlowState]]
 
     @classmethod
     @abstractmethod
     def is_enabled(cls) -> bool:
-        """Return whether the provider is available (e.g. its plugin is enabled)."""
+        """Return whether the provider is available."""
 
     @abstractmethod
     def is_authenticated(self) -> bool:
         """Return whether the user is authenticated."""
 
     @abstractmethod
-    def start_authentication(self) -> tuple[PkceData, str]:
-        """Start the PKCE flow.
-
-        Returns the sensitive :class:`PkceData` and the URL the user must
-        visit.
-        """
+    def start_authentication(self) -> tuple[StateT, str]:
+        """Return the flow state and the URL to visit."""
 
     @abstractmethod
-    def complete_authentication(self, pkce: PkceData, redirect_url: str) -> None:
-        """Complete the flow using the state from ``start_authentication``.
-
-        The ``redirect_url`` contains the authorization code, which is
-        exchanged for a token.
-        """
+    def complete_authentication(
+        self, flow_state: StateT, redirect_url: str | None = None
+    ) -> bool:
+        """Advance the flow; return True once authentication has completed."""

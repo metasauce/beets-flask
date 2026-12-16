@@ -4,18 +4,21 @@ from typing import ClassVar
 
 import pytest
 
-from beets_flask.extensions.auth import AuthExtension, PkceData
+from beets_flask.extensions.auth import AuthExtension, FlowState, PinData, PkceData
 from beets_flask.server.routes import auth as auth_routes
 
 PKCE = PkceData(code_verifier="verifier", state="state")
+PIN = PinData(pin_id=1)
 
 
-class FakeAuth(AuthExtension):
+class FakeAuth[StateT: FlowState](AuthExtension[StateT]):
     """Deterministic stand-in for a real auth provider."""
 
     name: ClassVar[str] = "fake"
-    completed_with: tuple[PkceData, str] | None = None
+    initial_state: ClassVar[StateT]
+    completed_with: tuple[StateT, str | None] | None = None
     fail_complete: bool = False
+    pending_complete: bool = False
 
     @classmethod
     def is_enabled(cls) -> bool:
@@ -24,18 +27,26 @@ class FakeAuth(AuthExtension):
     def is_authenticated(self) -> bool:
         return False
 
-    def start_authentication(self) -> tuple[PkceData, str]:
-        return PKCE, "https://example.com/authorize"
+    def start_authentication(self) -> tuple[StateT, str]:
+        return self.initial_state, "https://example.com/authorize"
 
-    def complete_authentication(self, pkce: PkceData, redirect_url: str) -> None:
+    def complete_authentication(
+        self, flow_state: StateT, redirect_url: str | None = None
+    ) -> bool:
         if self.fail_complete:
             raise RuntimeError("Invalid redirect URL")
-        self.completed_with = (pkce, redirect_url)
+        self.completed_with = (flow_state, redirect_url)
+        return not self.pending_complete
+
+
+class FakePkceAuth(FakeAuth[PkceData]):
+    flow_state_type = PkceData
+    initial_state: ClassVar[PkceData] = PKCE
 
 
 @pytest.fixture
-def fake_auth(monkeypatch) -> FakeAuth:
-    auth = FakeAuth()
+def fake_auth(monkeypatch) -> FakePkceAuth:
+    auth = FakePkceAuth()
     monkeypatch.setattr(auth_routes, "AUTH_EXTENSIONS", [auth])
     return auth
 
@@ -50,7 +61,7 @@ class TestAuthProviders:
         assert data == [{"name": "fake", "authenticated": False}]
 
     async def test_skips_disabled_providers(self, client, monkeypatch):
-        class DisabledFake(FakeAuth):
+        class DisabledFake(FakePkceAuth):
             @classmethod
             def is_enabled(cls) -> bool:
                 return False
@@ -73,6 +84,7 @@ class TestAuthUrl:
         data = response.json()
         assert data["url"] == "https://example.com/authorize"
         assert data["flow_id"]
+        assert data["flow_type"] == "pkce"
 
         # The sensitive flow state is stored server-side, not returned.
         assert "code_verifier" not in data
@@ -146,6 +158,31 @@ class TestAuthComplete:
         )
         assert response.status_code == 200
         assert response.json() == {"authenticated": True}
+
+    async def test_pending_pin_completion_keeps_flow(
+        self, client, fake_redis, monkeypatch
+    ):
+        class PinFake(FakeAuth[PinData]):
+            flow_state_type = PinData
+            initial_state: ClassVar[PinData] = PIN
+            pending_complete = True
+
+        auth = PinFake()
+        monkeypatch.setattr(auth_routes, "AUTH_EXTENSIONS", [auth])
+        start = await client.get("/api_v1/auth/fake/url")
+        assert start.json()["flow_type"] == "pin"
+        flow_id = start.json()["flow_id"]
+        payload = {"flow_id": flow_id}
+
+        response = await client.post("/api_v1/auth/fake/complete", json=payload)
+        assert response.status_code == 200
+        assert response.json() == {"authenticated": False}
+
+        auth.pending_complete = False
+        response = await client.post("/api_v1/auth/fake/complete", json=payload)
+        assert response.status_code == 200
+        assert response.json() == {"authenticated": True}
+        assert auth.completed_with == (PIN, None)
 
     async def test_unknown_provider_returns_400(self, client):
         response = await client.post(

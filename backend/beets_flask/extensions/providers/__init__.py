@@ -24,11 +24,14 @@ ART_SOURCES = [
 ]
 
 
-AUTH_EXTENSIONS = [
+type AuthProvider = TidalAuth
+
+AUTH_EXTENSIONS: list[AuthProvider] = [
     TidalAuth(),
 ]
 
 __all__ = [
     "ART_SOURCES",
     "AUTH_EXTENSIONS",
+    "AuthProvider",
 ]

@@ -12,7 +12,7 @@ from beets_flask.logger import log
 from .. import AuthExtension, PkceData
 
 
-class TidalAuth(AuthExtension):
+class TidalAuth(AuthExtension[PkceData]):
     """Authenticate with Tidal.
 
     Implements the same auth flow as in beets' Tidal plugin, using the
@@ -21,6 +21,7 @@ class TidalAuth(AuthExtension):
     """
 
     name: ClassVar[str] = "tidal"
+    flow_state_type = PkceData
 
     @classmethod
     def is_enabled(cls) -> bool:
@@ -77,20 +78,24 @@ class TidalAuth(AuthExtension):
         pkce = PkceData(code_verifier=session._code_verifier, state=state)
         return pkce, auth_url
 
-    def complete_authentication(self, pkce: PkceData, redirect_url: str) -> None:
+    def complete_authentication(
+        self, flow_state: PkceData, redirect_url: str | None = None
+    ) -> bool:
         """Exchange the auth code from ``redirect_url`` for a token and save it.
 
-        The PKCE state from ``pkce`` is restored on the OAuth session before
+        The PKCE state from ``flow_state`` is restored on the OAuth session before
         the exchange, so it can run on any worker.
         """
+        if not redirect_url:
+            raise RuntimeError("Missing redirect URL.")
 
         plugin = self.tidal_plugin()
         if plugin is None:
             raise RuntimeError("The Tidal plugin is not enabled.")
 
         session = plugin.api.session
-        session._state = pkce.state
-        session._code_verifier = pkce.code_verifier
+        session._state = flow_state.state
+        session._code_verifier = flow_state.code_verifier
         try:
             session.fetch_token(
                 "https://auth.tidal.com/v1/oauth2/token",
@@ -100,3 +105,4 @@ class TidalAuth(AuthExtension):
         except Exception as err:
             raise RuntimeError(f"Tidal authentication failed: {err}") from err
         session.save_token(session.token)
+        return True
