@@ -5,7 +5,7 @@ holds the hard-coded list of sources; a registry may replace this later.
 """
 
 from .bandcamp import BandcampArtSource
-from .discogs import DiscogsArtSource
+from .discogs import DiscogsArtSource, DiscogsAuth
 from .file import FileArtSource
 from .musicbrainz import MusicbrainzArtSource
 from .plexupdate import PlexAuth
@@ -25,9 +25,10 @@ ART_SOURCES = [
 ]
 
 
-type AuthProvider = PlexAuth | TidalAuth
+type AuthProvider = DiscogsAuth | PlexAuth | TidalAuth
 
 AUTH_EXTENSIONS: list[AuthProvider] = [
+    DiscogsAuth(),
     PlexAuth(),
     TidalAuth(),
 ]
