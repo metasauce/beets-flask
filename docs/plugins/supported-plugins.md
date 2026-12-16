@@ -46,6 +46,9 @@ The [beetcamp plugin](https://github.com/snejus/beetcamp) has:
 The [discogs plugin](https://docs.beets.io/en/latest/plugins/discogs.html) has:
 
 - Implements the {ref}`Art extension <art>`
+- Implements the {ref}`Auth extension <auth>`
+  - Lets you authorize from the beets-flask web UI instead of the CLI OAuth
+    prompt
 
 Not enabled by default.
 
@@ -145,5 +148,8 @@ Authentication starts with **Open login page**:
 - PKCE providers (Tidal): the browser redirects to a page that may fail to
   load. Copy the full URL from the address bar, paste it into the dialog and
   click **Complete**.
+- OAuth1 providers: log in and authorize on the provider page, copy
+  the verification code it displays, paste it into the dialog and click
+  **Complete**.
 - PIN providers (Plex): approve access in the login page and keep the dialog
   open; it closes automatically once access is granted.

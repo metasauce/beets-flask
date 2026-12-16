@@ -7,8 +7,8 @@ import { startAuthMutationOptions } from '@/api/auth';
 import { Dialog } from '@/components/common/dialogs';
 import { AuthFlow } from '@/pythonTypes';
 
+import { InputAuthFlow } from './InputAuthFlow';
 import { PinAuthFlow } from './PinAuthFlow';
-import { PkceAuthFlow } from './PkceAuthFlow';
 
 /** Modal for the auth flow of a single provider.
  *
@@ -74,11 +74,12 @@ export function AuthDialog({
                     >
                         {start.isPending ? 'Opening...' : 'Open login page'}
                     </Button>
-                    {flow?.flow_type === 'pkce' && (
-                        <PkceAuthFlow
+                    {flow && flow.flow_type !== 'pin' && (
+                        <InputAuthFlow
                             key={flow.flow_id}
                             provider={provider}
                             flowId={flow.flow_id}
+                            flowType={flow.flow_type}
                             onClose={onClose}
                         />
                     )}
