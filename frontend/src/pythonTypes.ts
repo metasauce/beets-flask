@@ -157,6 +157,7 @@ export interface AuthProviderStatus {
 export interface AuthFlow {
     url: string;
     flow_id: string;
+    flow_type: 'pin' | 'pkce';
 }
 
 export interface Archive extends FileSystemItem {

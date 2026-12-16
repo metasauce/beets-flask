@@ -68,20 +68,20 @@ def no_plugin(monkeypatch):
 
 class TestTidalAuth:
     def test_start_authentication_returns_pkce_and_url(self, fake_plugin):
-        pkce, url = TidalAuth().start_authentication()
+        state, url = TidalAuth().start_authentication()
 
         assert url == f"{AUTH_URL}?code_challenge=xyz"
-        assert pkce == PkceData(code_verifier="verifier", state="state")
+        assert state == PkceData(code_verifier="verifier", state="state")
 
     def test_start_authentication_raises_without_plugin(self, no_plugin):
         with pytest.raises(RuntimeError, match="not enabled"):
             TidalAuth().start_authentication()
 
     def test_complete_authentication_restores_state_and_saves_token(self, fake_plugin):
-        pkce = PkceData(code_verifier="verifier2", state="state2")
+        state = PkceData(code_verifier="verifier2", state="state2")
         redirect_url = "https://example.com/callback?code=abc123"
 
-        TidalAuth().complete_authentication(pkce, redirect_url)
+        assert TidalAuth().complete_authentication(state, redirect_url) is True
 
         session = fake_plugin.api.session
         assert session._code_verifier == "verifier2"
@@ -92,6 +92,10 @@ class TestTidalAuth:
             "include_client_id": True,
         }
         assert session.saved_token == session.token
+
+    def test_complete_authentication_requires_redirect_url(self, fake_plugin):
+        with pytest.raises(RuntimeError, match="redirect URL"):
+            TidalAuth().complete_authentication(PkceData(code_verifier="v", state="s"))
 
     def test_complete_authentication_raises_without_plugin(self, no_plugin):
         with pytest.raises(RuntimeError, match="not enabled"):

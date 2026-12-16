@@ -49,6 +49,16 @@ The [discogs plugin](https://docs.beets.io/en/latest/plugins/discogs.html) has:
 
 Not enabled by default.
 
+### Plex
+
+The [plexupdate plugin](https://docs.beets.io/en/latest/plugins/plexupdate.html) has:
+
+- Implements the {ref}`Auth extension <auth>`
+  - Lets you authenticate from the beets-flask web UI instead of running
+    `beet plexupdate --auth`
+
+Not enabled by default.
+
 ### Tidal
 
 The [tidal plugin](https://docs.beets.io/en/latest/plugins/tidal.html) has:
@@ -130,11 +140,10 @@ When an enabled plugin needs credentials, the inbox page shows a warning banner
 with an **Authenticate <provider>** button. You can also authenticate or
 re-authenticate providers under **Extensions → Auth** on the Version page.
 
-Authentication uses the PKCE flow:
+Authentication starts with **Open login page**:
 
-1. Click **Open login page** and sign in with the provider.
-2. The browser redirects to a page that may fail to load. Copy the full URL from
-   the address bar.
-3. Paste the URL into the dialog and click **Complete**.
-
-The Tidal plugin is currently the only provider using the Auth extension.
+- PKCE providers (Tidal): the browser redirects to a page that may fail to
+  load. Copy the full URL from the address bar, paste it into the dialog and
+  click **Complete**.
+- PIN providers (Plex): approve access in the login page and keep the dialog
+  open; it closes automatically once access is granted.

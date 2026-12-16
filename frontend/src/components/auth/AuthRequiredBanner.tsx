@@ -33,11 +33,10 @@ export function AuthRequiredBanner() {
                 <AlertTitle>Authentication required</AlertTitle>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                     <Typography variant="body2">
-                        We detected that some metadata sources do not have valid
-                        credentials. Importing and tagging may fail or crash
-                        while such sources are enabled. Please authenticate with
-                        the following providers or disable them in your beets
-                        configuration.
+                        We detected that some enabled plugins need
+                        authentication. They may not work correctly until you
+                        authenticate with the following providers or disable
+                        them in your beets configuration.
                     </Typography>
                     <Box
                         sx={{

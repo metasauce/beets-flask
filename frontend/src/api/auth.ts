@@ -2,7 +2,6 @@
 
 import {
     queryOptions,
-    useMutation,
     UseMutationOptions,
     useQuery,
 } from '@tanstack/react-query';
@@ -27,7 +26,7 @@ export const useAuthProviders = () => useQuery(authProvidersQueryOptions());
 
 /* ------------------------------- Mutations ------------------------------- */
 
-/** Start the PKCE flow: returns the URL to visit plus the single-use ``flow_id``. */
+/** Start an auth flow: returns the URL to visit plus the single-use ``flow_id``. */
 export const startAuthMutationOptions = (
     provider: string
 ): UseMutationOptions<AuthFlow, APIError, void> => ({
@@ -37,20 +36,13 @@ export const startAuthMutationOptions = (
     },
 });
 
-/** Combined PKCE flow hook: ``start`` returns url + ``flow_id``, ``complete`` finishes it. */
-export const useAuth = (provider: string) => {
-    const start = useMutation(startAuthMutationOptions(provider));
-    const complete = useMutation(completeAuthMutationOptions(provider));
-    return { start, complete };
-};
-
-/** Complete the flow: exchange the redirect URL for a token, then refresh the providers. */
+/** Complete or poll the flow; refresh providers once authenticated. */
 export const completeAuthMutationOptions = (
     provider: string
 ): UseMutationOptions<
     { authenticated: boolean },
     APIError,
-    { flow_id: string; redirect_url: string }
+    { flow_id: string; redirect_url?: string }
 > => ({
     mutationFn: async ({ flow_id, redirect_url }) => {
         const response = await fetch(`/auth/${provider}/complete`, {
@@ -62,9 +54,11 @@ export const completeAuthMutationOptions = (
         });
         return (await response.json()) as { authenticated: boolean };
     },
-    onSuccess: async () => {
-        await queryClient.invalidateQueries({
-            queryKey: ['auth', 'providers'],
-        });
+    onSuccess: async (data) => {
+        if (data.authenticated) {
+            await queryClient.invalidateQueries({
+                queryKey: ['auth', 'providers'],
+            });
+        }
     },
 });
