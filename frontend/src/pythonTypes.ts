@@ -132,6 +132,7 @@ export interface TerminalSectionSchema {
 
 export interface LibrarySectionSchema {
     readonly: boolean;
+    create_indexes: boolean;
     artist_separators: Array<string>;
 }
 
