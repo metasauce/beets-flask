@@ -84,7 +84,12 @@ class AIOEventHandler:
         pass
 
     def dispatch(self, event: FileSystemEvent):
-        handler = self._method_map[event.event_type]
+        handler = self._method_map.get(event.event_type)
+        if handler is None:
+            # watchdog emits event types we do not handle (e.g. ``attrib``).
+            # Raising here would kill the observer thread and stop all
+            # further inbox detection.
+            return
         self._loop.call_soon_threadsafe(self._ensure_future, self.on_any_event(event))
         self._loop.call_soon_threadsafe(self._ensure_future, handler(event))
 
