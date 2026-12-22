@@ -629,11 +629,17 @@ class CandidateState(BaseState):
         if lib is None:
             lib = _open_library(get_config().beets_config)
 
-        info = self.match.info.copy()
-        info["albumartist"] = info["artist"]
+        # Use item_data so library field names (e.g. ``mb_albumid``)
+        # work as ``duplicate_keys``. Mirrors ``ImportTask.chosen_info`` and
+        # ``ImportTask.find_duplicates`` as of beets 2.15.
+        info = self.match.info.item_data.copy()
+        if "artist" in info:
+            # As-is imports use the file's artist as album artist.
+            info["albumartist"] = info["artist"]
 
-        if info["artist"] is None:
-            # As-is import with no artist. Skip check.
+        if info.get("albumartist") is None:
+            # No album artist to query: an as-is import with none, or an
+            # applied match where ``item_data`` dropped a ``None`` artist.
             return []
 
         # Construct a query to find duplicates with this metadata. We
