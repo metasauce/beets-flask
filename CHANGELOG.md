@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 26-12-22
+
+### Fixed
+
+- Preview duplicate checks now honour `import.duplicate_keys.album` entries that use library field names such as `mb_albumid`, matching beets' own duplicate detection. Existing previews keep their old duplicate flags until they are re-run.
+- Merging duplicates for bootleg imports (`import.autotag: no`) works with beets 2.15 and is covered by a regression test.
+
+### Dependencies
+
+- Updated `beets` from `2.14.0` to `2.15.0`. See the [beets changelog](https://beets.readthedocs.io/en/stable/changelog.html) for all changes. Notably, beets now ships `%tunique{}` and `empty_component_replace` for path formats, matches tracks by release track ID, and fixes `duplicate_keys` for library field names.
+
 ## [2.0.0] - 26-11-15
 
 ### ⚠️ Breaking Changes ⚠️
