@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Preview duplicate warnings now work when `import.duplicate_keys.album` is configured with fields such as `mb_albumid`. Existing previews need to be re-run to update their duplicate warnings.
 - Interactive imports from the built-in terminal pick up manual search and manual ID results again.
-- The watchdog worker no longer leaves websocket connections open when status updates fail. Busy inboxes no longer stop processing after the worker runs out of file descriptors.
+- The watchdog worker no longer leaves websocket connections open when status updates fail. Busy inboxes no longer stop processing after the worker runs out of file descriptors. [#395](https://github.com/metasauce/beets-flask/issues/395)
 
 ### Dependencies
 
