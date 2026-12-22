@@ -116,20 +116,24 @@ async def send_status_update(
     # See /status/update sio endpoint above for how this is handled
     # on the server.
     # By providing the json module via quart, we reuse our custom json encoder.
-    client = socketio.AsyncClient(json=json)
-    # FIXME: Static URL is difficult to maintain and testing does not work
-    # with this setup. We need to find a way to make this dynamic.
-    await client.connect("ws://127.0.0.1:5001", namespaces=[namespace])
+    # Reconnection would keep failed clients alive in the background and leak
+    # their sockets.
+    client = socketio.AsyncClient(json=json, reconnection=False)
+    try:
+        # FIXME: Static URL is difficult to maintain and testing does not work
+        # with this setup. We need to find a way to make this dynamic.
+        await client.connect("ws://127.0.0.1:5001", namespaces=[namespace])
 
-    # We need to use call (instead of emit) as otherwise the event is not emitted
-    # if we close the client immediately after connecting
-    await client.call(
-        status.event,
-        status,
-        namespace=namespace,
-        timeout=5,
-    )
-    await client.disconnect()
+        # We need to use call (instead of emit) as otherwise the event is not
+        # emitted if we close the client immediately after connecting
+        await client.call(
+            status.event,
+            status,
+            namespace=namespace,
+            timeout=5,
+        )
+    finally:
+        await client.disconnect()
 
 
 async def trigger_clear_cache():
