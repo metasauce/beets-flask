@@ -851,16 +851,13 @@ class ImportSession(BaseSession):
             # beets pipeline extension that would re-run lookup_candidates
             # (which ImportSession does not support since candidates are
             # pre-selected).
-            from beets.importer.stages import _freshen_items
+            from beets.importer.stages import _merge_duplicates
 
-            duplicate_items = task.duplicate_items(self.lib)
-            _freshen_items(duplicate_items)
-            duplicate_paths = [item.path for item in duplicate_items]
-            self.mark_merged(duplicate_paths)
+            merged_task = _merge_duplicates(self, task)
             # Remove old duplicate albums so only the merged result remains.
             task.remove_duplicates(self.lib)
-            task.items += duplicate_items
-            task.paths += duplicate_paths
+            task.items = merged_task.items
+            task.paths = merged_task.paths
             # Use KEEP for the pipeline so _apply_choice adds everything
             # without triggering the MERGE pipeline extension.
             task.duplicate_action = BeetsDuplicateAction.KEEP
