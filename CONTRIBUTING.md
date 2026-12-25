@@ -2,6 +2,10 @@
 
 We welcome contributions. Please open a pull request with a clear description of your changes and be prepared to discuss them with us.
 
+## Development setup
+
+See [docs/develop/contribution.md](docs/develop/contribution.md) for setup, dev container usage, and checks.
+
 ## Notes on AI usage
 
 We are not opposed to AI-generated contributions, but communication should be handled by a real person. We will likely have questions about your PR, and we need you to understand the proposed changes in order to discuss with us what the implications are.
