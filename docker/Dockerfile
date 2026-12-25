@@ -179,7 +179,7 @@ RUN apt-get install -y nodejs
 
 # Install pnpm globally (not via corepack) so it's available to all users
 # without per-user cache downloads at runtime.
-RUN npm install --global pnpm@latest-11
+RUN npm install --global pnpm@12.9.0
 
 # Copy the lock files and install dependencies
 WORKDIR /repo
