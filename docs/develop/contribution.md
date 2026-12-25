@@ -1,136 +1,79 @@
 # Contributing
 
-We are always happy to see new contributors! If small or large, every contribution is welcome. Please follow these guidelines to ensure a smooth contribution process.
+We are always happy to see new contributors! Whether small or large, every contribution is welcome. Please follow these guidelines to ensure a smooth contribution process.
 
-## Prerequisites
+## Getting started
 
-Some technical knowledge for the following tools is required to get started with the project. If you are not familiar with them, please check out the documentation for each tool and make sure you have them installed.
+In the following we assume you have general knowledge of git and are familiar with the command line.
 
-- [Docker](https://docs.docker.com/get-started/)
-- [Docker Compose](https://docs.docker.com/compose/)
-- [Python](https://www.python.org/downloads/) 3.10 or higher
-- [Node.js](https://nodejs.org/en/download/) 18 or higher
-- [git](https://git-scm.com/downloads)
-- [pnpm](https://pnpm.io/installation) (or any other package manager)
-
-## Setting Up the Development Environment
-
-1. **Clone the repository:**
+Clone the repo:
 
 ```bash
 git clone https://github.com/metasauce/beets-flask
 cd beets-flask
 ```
 
-2.1 **Install the dependencies (backend):**
-We recommend using uv to manage the python dependencies but you can also use pip and a virtual environment of your choice.
+## Development Setup
+
+### Using nix
+
+For a reproducible development environment on Linux and macOS, use [Nix](https://nixos.org/) (optionally with [direnv](https://direnv.net/)):
 
 ```bash
-cd backend
-uv sync --all-extras --dev
-source .venv/bin/activate
-# or
-pip install -e .[dev]
+nix develop  # or: direnv allow
 ```
 
-2.2 **Install the dependencies (frontend):**
-We use [pnpm](https://pnpm.io/) to manage the frontend dependencies. You may use any other package manager. On macOS you might want to run this command inside the container ([see here](resources/macos)).
+This provides the development toolchain for checks and tests. Docker is still required to run the app via the dev container workflow.
+
+### Manual setup
+
+We highly recommend using Nix, but it can be overkill for one-time contributions. If you prefer to set up the development environment manually, install the following dependencies: [Docker](https://docs.docker.com/get-started/) + [Docker Compose](https://docs.docker.com/compose/), [git](https://git-scm.com/downloads), [Python 3.12](https://www.python.org/downloads/), [uv](https://docs.astral.sh/uv/), [Node.js 22](https://nodejs.org/en/download/), [pnpm 12.9.0](https://pnpm.io/installation), and [go-task](https://taskfile.dev/), then install the dependencies:
 
 ```bash
-cd frontend
-pnpm install --frozen-lockfile
+uv sync --directory backend --locked --all-extras --dev
+pnpm --dir frontend install --frozen-lockfile
 ```
 
-3. **Run the application in dev mode:**
-   Check the docker compose file and edit if necessary.
+On macOS, install the frontend packages inside the container ([see here](resources/macos)).
+
+## Running beets-flask in dev mode
+
+Dev mode runs the app with the development configuration: the backend runs with debug/reload enabled and the frontend is served by the Vite dev server instead of a production build. Changes to Python files reload the backend automatically, and changes to TypeScript/React files are hot-reloaded by Vite in the browser.
+
+### Using Docker
 
 ```bash
-cd ../
-# We recommend to create a copy of the docker compose file
-cp ./docker/docker-compose.dev.yaml ./docker/docker-compose.dev-local.yaml
-# Run the application after editing the docker compose file
-docker compose -f ./docker/docker-compose.dev-local.yaml up --build
+mkdir -p local/music local/config local/logs
+cp docker/docker-compose.dev.yaml docker/docker-compose.dev-local.yaml
+docker compose -f docker/docker-compose.dev-local.yaml up --build
 ```
 
-## Install pre-commit hooks
+The app runs at `localhost:5001` and Vite at `localhost:5173`. Edit `docker-compose.dev-local.yaml` if your user/group IDs or mount paths differ.
 
-We automatically check for code style and formatting issues using pre-commit hooks. To install the hooks, run the following command (optional):
+### Without Docker (bare metal)
+
+Not documented yet. We may make running the app without Docker easier in the future.
+
+## Code quality
+
+We use [go-task](https://taskfile.dev/) to manage common/recurring tasks. Run
 
 ```bash
-pip install pre-commit
-pre-commit install
+task --list
 ```
 
-## Before Submitting a Pull Request
+for a list of all current commands, including `task check`, `task format`, and `task tests` (with `:backend` / `:frontend` suffixes where available). File-oriented tasks accept optional paths after `--`, for example `task lint:backend -- backend/beets_flask/utility.py`, and default to the full backend/frontend when no paths are given.
 
-Run [Ruff](https://docs.astral.sh/ruff/) manually or use the pre-commit hooks to check for any issues. Additionally, run the tests to ensure that your changes do not break any existing functionality.
+### Pre-commit hooks
+
+We use pre-commit to run formatting and lint checks automatically before each commit. The hooks call go-task tasks, so go-task must be available (provided by Nix/direnv or the manual setup above). Install the hooks once with:
 
 ```bash
-cd backend
-# Code formatting and linting
-ruff check . --fix
-ruff format .
-# Typing checks
-mypy .
-# Run the tests
-pytest
+uv run --project backend pre-commit install
 ```
 
-Run [eslint](https://eslint.org/) manually or use the pre-commit hooks to check for any issues. Additionally, run the tests to ensure that your changes do not break any existing functionality.
+The hooks pass the staged files to the go-task tasks, so ruff, mypy, eslint, and prettier only run on staged files and fix lint/format issues where possible. Frontend type checking (`tsc`) runs as part of `task check:frontend` and CI, since TypeScript checks the whole project rather than individual files.
 
-```bash
-cd frontend
-# Run eslint manually
-pnpm lint
-# Check the types
-pnpm check-types
-```
+## Pull Requests
 
-## Submitting a Pull Request
-
-Fork the repository and create a new branch for your changes. Feel free to follow [this guide](https://docs.github.com/en/get-started/quickstart/contributing-to-projects) for more information on how to create a pull request. Once you are done we will review your changes as soon as possible. Please be patient, as we are a small team and may not be able to review your changes immediately.
-
-## Example docker compose
-
-```bash
-git clone https://github.com/metasauce/beets-flask.git ./beets_flask_dev
-cd ./beets_flask_dev
-mkdir local
-```
-
-Tweak `docker/docker-compose.dev.yaml` to your needs. Important is to live mount your repo folder:
-
-```yaml
-services:
-    beets-flask:
-        container_name: beets-flask
-        hostname: beets-container
-        build:
-            context: ..
-            dockerfile: docker/Dockerfile
-            target: dev
-        image: beets-flask
-        restart: unless-stopped
-        ports:
-            - "5001:5001"
-            - "5173:5173"
-        environment:
-            USER_ID: 1000
-            GROUP_ID: 1000
-            LOG_LEVEL_BEETSFLASK: DEBUG
-            LOG_LEVEL_OTHERS: WARNING
-        volumes:
-            - ../local/music/:/music/
-            - ../local/config/:/config
-            - ../:/repo/
-```
-
-After first launch you will need to install the frontend packages:
-
-```bash
-docker exec -it -u beetle beets-flask-dev bash
-cd /repo/frontend
-pnpm i
-```
-
-Check the viteserver at `localhost:5173`
+Fork the repository, create a branch, and open a PR with a clear description. See [this guide](https://docs.github.com/en/get-started/quickstart/contributing-to-projects) if needed.

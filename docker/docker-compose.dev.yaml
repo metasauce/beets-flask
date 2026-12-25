@@ -1,6 +1,6 @@
 services:
     beets-flask:
-        container_name: beets-flask
+        container_name: beets-flask-dev
         hostname: beets-container
         build:
             context: ..

@@ -5,6 +5,7 @@ tinker/*
 static/bootstrap/*
 static/bootstrap-icons/*
 docker-compose-custom.yaml
+docker-compose.dev-local.yaml
 local
 
 **/package-lock.json
@@ -176,6 +177,8 @@ cython_debug/
 node_modules/
 .pnpm-store/
 
+# Nix / direnv
+.direnv/
 
 .vscode/
 
