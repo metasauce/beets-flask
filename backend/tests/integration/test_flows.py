@@ -1162,3 +1162,39 @@ class TestImportBootleg(
         assert self.statuses[0].status == FolderStatus.IMPORTING
         assert self.statuses[1].status == FolderStatus.IMPORTED
         assert len(self.beets_lib.albums()) == 1
+
+    async def test_import_bootleg_merge_duplicate(self, db_session: Session):
+        """Merging duplicates also works without autotagging."""
+        self.statuses.clear()
+        self.reset_database()
+
+        lib = self.beets_lib
+        with lib.transaction():
+            for item in list(lib.items()):
+                item.remove()
+            for album in list(lib.albums()):
+                album.remove(with_items=False)
+        config = get_config()
+        old_action = config.data.import_.duplicate_action
+        config.data.import_.duplicate_action = "merge"
+        config.commit_to_beets()
+        try:
+            exc = await run_import_bootleg(
+                "obsolete_hash_import_first",
+                str(album_path_absolute(VALID_PATHS[1])),
+            )
+            assert exc is None, "Should not return an error"
+            assert len(lib.albums()) == 1
+
+            exc = await run_import_bootleg(
+                "obsolete_hash_import_second",
+                str(album_path_absolute("multi/Chant [SINGLE]")),
+            )
+            assert exc is None, "Should not return an error"
+        finally:
+            config.data.import_.duplicate_action = old_action
+            config.commit_to_beets()
+
+        albums = lib.albums()
+        assert len(albums) == 1
+        assert len(albums[0].items()) == 2

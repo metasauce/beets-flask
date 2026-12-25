@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 
 [options]
@@ -239,7 +239,7 @@ wheels = [
 
 [[package]]
 name = "beets"
-version = "2.14.0"
+version = "2.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "colorama", marker = "sys_platform == 'win32'" },
@@ -256,14 +256,14 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "unidecode" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b6/3b/359d68ce968214ffec8f55d9babe6de82794a846b5e02027f013456ef988/beets-2.14.0.tar.gz", hash = "sha256:f412c9072ddc0bed04d843546a4222fcd24c9fe64cf233517ddcdb40190feea8", size = 2481050, upload-time = "2026-09-07T20:24:53.814Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bd/ac/11d73d5dec2255bf4eeb6dbdecd80b6f14578c89f7d0f47b7484961b5501/beets-2.15.0.tar.gz", hash = "sha256:667ef8da61e2ca3c61ecfeac7bed6312d1576449f5c984f2156fbc3586202f32", size = 2521625, upload-time = "2026-12-06T16:53:20.071Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2d/f5/491bd9b9e22265e538c461e90b9efc7185a493e93c6df6a6bf28244639e3/beets-2.14.0-py3-none-any.whl", hash = "sha256:270cdce1f0c441dcdb7dc9bc367b51b4a54f055e62662b3f7509aa04838d7f84", size = 650498, upload-time = "2026-09-07T20:24:51.532Z" },
+    { url = "https://files.pythonhosted.org/packages/46/43/9ddf6392071e977d81faafe761f027302b57b27280fef62a55b0b81c135b/beets-2.15.0-py3-none-any.whl", hash = "sha256:db8ff6f6db3b9214e6e33ff5e18b2a44813a3bc2cbc7ed8bc78ec81ade150bb1", size = 658998, upload-time = "2026-12-06T16:53:17.226Z" },
 ]
 
 [[package]]
 name = "beets-flask"
-version = "2.0.0"
+version = "2.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiofiles" },
@@ -351,7 +351,7 @@ requires-dist = [
     { name = "aiofiles" },
     { name = "aiohttp" },
     { name = "alembic", specifier = ">=1.18.4" },
-    { name = "beets", specifier = "==2.14.0" },
+    { name = "beets", specifier = "==2.15.0" },
     { name = "cachetools", specifier = ">=5.3.3" },
     { name = "confuse", specifier = ">=2.0.1" },
     { name = "deprecated", specifier = ">=1.2.18" },

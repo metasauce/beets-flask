@@ -25,7 +25,7 @@ from beets.importer import (
 )
 from beets.importer.stages import (
     _extend_pipeline,
-    _freshen_items,
+    _merge_duplicates,
 )
 from beets.importer.tasks import ImportTaskFactory
 from beets.util import MoveOperation, bytestring_path, displayable_path
@@ -502,20 +502,7 @@ def user_query(
     session.resolve_duplicate(task, found_duplicates)
 
     if task.duplicate_action is BeetsDuplicateAction.MERGE:
-        # Create a new task for tagging the current items
-        # and duplicates together
-        duplicate_items = task.duplicate_items(session.lib)
-
-        # Duplicates would be reimported so make them look "fresh"
-        _freshen_items(duplicate_items)
-        duplicate_paths = [item.path for item in duplicate_items]
-
-        # Record merged paths in the session so they are not reimported
-        session.mark_merged(duplicate_paths)
-
-        merged_task = ImportTask(
-            None, task.paths + duplicate_paths, task.items + duplicate_items
-        )
+        merged_task = _merge_duplicates(session, task)
         return _extend_pipeline(
             [merged_task], lookup_candidates(session), user_query(session)
         )

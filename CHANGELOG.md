@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 26-12-22
+
+### Fixed
+
+- Preview duplicate warnings now work when `import.duplicate_keys.album` is configured with fields such as `mb_albumid`. Existing previews need to be re-run to update their duplicate warnings.
+- Interactive imports from the built-in terminal pick up manual search and manual ID results again.
+
+### Dependencies
+
+- Updated beets from `2.14.0` to `2.15.0`. This adds the `%tunique{}` path template and the `empty_component_replace` config option. See the [beets changelog](https://beets.readthedocs.io/en/stable/changelog.html) for all changes.
+
 ## [2.0.0] - 26-11-15
 
 ### ⚠️ Breaking Changes ⚠️
