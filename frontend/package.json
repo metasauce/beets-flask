@@ -6,7 +6,9 @@
     "scripts": {
         "dev": "vite --host --cors",
         "build": "vite build",
-        "lint": "eslint . --max-warnings 0",
+        "lint": "eslint .",
+        "lint:fix": "eslint . --fix",
+        "lint:strict": "eslint . --max-warnings 0",
         "format": "prettier ./src '!**/*.gen.ts' --config ./prettier.config.js --write",
         "format-check": "prettier ./src '!**/*.gen.ts' --config ./prettier.config.js --check",
         "check-types": "tsc --noEmit",

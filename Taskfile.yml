@@ -1,0 +1,117 @@
+version: '3'
+
+tasks:
+  check:
+    desc: Lint, format-check, and type-check backend and frontend
+    cmds:
+      - task: check:backend
+      - task: check:frontend
+
+  check:backend:
+    desc: Lint, format-check, and type-check backend
+    cmds:
+      - task: lint:backend
+      - task: format:check:backend
+      - task: typecheck:backend
+
+  check:frontend:
+    desc: Lint, format-check, and type-check frontend
+    cmds:
+      - task: lint:frontend
+      - task: format:check:frontend
+      - task: typecheck:frontend
+
+  format:
+    desc: Format backend and frontend code
+    cmds:
+      - task: format:backend
+      - task: format:frontend
+
+  format:backend:
+    desc: Format backend Python code (optionally only given files)
+    vars:
+      FILES: '{{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}backend/beets_flask backend/tests{{end}}'
+    cmds:
+      - uv run --project backend --frozen ruff format {{.FILES}}
+
+  format:check:backend:
+    desc: Check backend formatting (optionally only given files)
+    vars:
+      FILES: '{{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}backend/beets_flask backend/tests{{end}}'
+    cmds:
+      - uv run --project backend --frozen ruff format --check {{.FILES}}
+
+  format:check:frontend:
+    desc: Check frontend formatting (optionally only given files)
+    vars:
+      FILES: "{{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}frontend/src '!**/*.gen.ts'{{end}}"
+    cmds:
+      - frontend/node_modules/.bin/prettier --config frontend/prettier.config.js --check {{.FILES}}
+
+  format:frontend:
+    desc: Format frontend code (optionally only given files)
+    vars:
+      FILES: "{{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}frontend/src '!**/*.gen.ts'{{end}}"
+    cmds:
+      - frontend/node_modules/.bin/prettier --config frontend/prettier.config.js --write {{.FILES}}
+
+  lint:backend:
+    desc: Lint backend Python code (optionally only given files)
+    vars:
+      FILES: '{{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}backend/beets_flask backend/tests{{end}}'
+    cmds:
+      - uv run --project backend --frozen ruff check {{.FILES}}
+
+  lint:backend:fix:
+    desc: Auto-fix backend lint issues (optionally only given files)
+    vars:
+      FILES: '{{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}backend/beets_flask backend/tests{{end}}'
+    cmds:
+      - uv run --project backend --frozen ruff check --fix {{.FILES}}
+
+  lint:frontend:
+    desc: Lint frontend code (optionally only given files)
+    cmds:
+      - |
+        if [ -n "{{.CLI_ARGS}}" ]; then
+          bash -c 'cd frontend && exec pnpm exec eslint "${@#frontend/}"' -- {{.CLI_ARGS}}
+        else
+          pnpm --dir frontend run lint
+        fi
+
+  lint:frontend:fix:
+    desc: Auto-fix frontend lint issues (optionally only given files)
+    cmds:
+      - |
+        if [ -n "{{.CLI_ARGS}}" ]; then
+          bash -c 'cd frontend && exec pnpm exec eslint --fix "${@#frontend/}"' -- {{.CLI_ARGS}}
+        else
+          pnpm --dir frontend run lint:fix
+        fi
+
+  tests:
+    desc: Run backend tests
+    cmds:
+      - task: tests:backend
+
+  tests:backend:
+    desc: Run backend pytest suite (optionally only given paths)
+    vars:
+      FILES: '{{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}backend/tests{{end}}'
+    env:
+      PYTEST_ADDOPTS: "--color=yes"
+    cmds:
+      - uv run --project backend --frozen coverage run -m pytest -c backend/pyproject.toml -v --benchmark-skip -W ignore::ResourceWarning {{.FILES}}
+
+  typecheck:backend:
+    desc: Type-check backend Python code (optionally only given files)
+    vars:
+      FILES: '{{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}backend{{end}}'
+    cmds:
+      - uv run --project backend --frozen mypy --show-error-codes --check-untyped-defs --config-file backend/pyproject.toml {{if .CLI_ARGS}}--no-warn-unused-configs {{end}}{{.FILES}}
+
+  typecheck:frontend:
+    desc: Type-check frontend code (whole project)
+    dir: frontend
+    cmds:
+      - pnpm run check-types
