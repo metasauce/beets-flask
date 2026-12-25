@@ -1,0 +1,16 @@
+name: Setup backend
+description: Install uv and sync the backend dependencies.
+
+runs:
+    using: composite
+    steps:
+        - name: Install uv
+          uses: astral-sh/setup-uv@v7
+          with:
+              python-version: "3.12"
+              enable-cache: true
+              cache-dependency-glob: "backend/uv.lock"
+
+        - name: Install dependencies
+          shell: bash
+          run: uv sync --project backend --locked --all-extras --dev

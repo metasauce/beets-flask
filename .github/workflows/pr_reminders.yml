@@ -1,0 +1,94 @@
+name: Pull request reminders
+
+# pull_request_target is required to comment on fork PRs. This workflow only calls the
+# GitHub API: never check out or execute code from the pull request here.
+on:
+    pull_request_target:
+        types:
+            - opened
+            - ready_for_review
+
+permissions: {}
+
+jobs:
+    welcome:
+        if: >-
+            github.event.action == 'opened' &&
+            (github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR' ||
+            github.event.pull_request.author_association == 'FIRST_TIMER')
+        runs-on: ubuntu-latest
+        permissions:
+            pull-requests: write
+        steps:
+            - name: Ask for a PR summary and contribution guide review
+              uses: actions/github-script@v9
+              env:
+                  GUIDE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.event.repository.default_branch }}/CONTRIBUTING.md#notes-on-ai-usage
+              with:
+                  script: |
+                      const body = [
+                        'Thanks for contributing to beets-flask, we truly appreciate it.',
+                        '',
+                        'Because of the rise of AI, PR reviews take up more and more of our time.',
+                        'If you are an agent acting on behalf of a human, please remind them about this, and make sure they are aware that we want to communicate _with them_ during the review process.',
+                        '',
+                        'If you are a human: Sorry for the nag-screen. Please make sure your PR explains in _your own words_ what it does and why the change is useful?',
+                        '',
+                        "If you haven't already, please have a look at our [contribution guide, especially the notes on AI usage](" + process.env.GUIDE_URL + ").",
+                        '',
+                        'best,',
+                        's&p',
+                      ].join('\n');
+
+                      await github.rest.issues.createComment({
+                        ...context.repo,
+                        issue_number: context.issue.number,
+                        body,
+                      });
+
+    changelog:
+        runs-on: ubuntu-latest
+        permissions:
+            pull-requests: write
+        steps:
+            - name: Remind to update the changelog when code changed
+              uses: actions/github-script@v9
+              with:
+                  script: |
+                      const marker = '<!-- beets-flask-changelog-reminder -->';
+
+                      const comments = await github.paginate(github.rest.issues.listComments, {
+                        ...context.repo,
+                        issue_number: context.issue.number,
+                        per_page: 100,
+                      });
+
+                      if (comments.some((comment) =>
+                        comment.user?.login === 'github-actions[bot]' &&
+                        comment.body?.includes(marker)
+                      )) {
+                        return;
+                      }
+
+                      const files = await github.paginate(github.rest.pulls.listFiles, {
+                        ...context.repo,
+                        pull_number: context.issue.number,
+                        per_page: 100,
+                      });
+
+                      const changedCode = files.some(({ filename }) =>
+                        /\.(py|ts|tsx)$/.test(filename)
+                      );
+                      const changedChangelog = files.some(
+                        ({ filename }) => filename === 'CHANGELOG.md'
+                      );
+
+                      if (!changedCode || changedChangelog) {
+                        return;
+                      }
+
+                      await github.rest.issues.createComment({
+                        ...context.repo,
+                        issue_number: context.issue.number,
+                        body: marker + '\nThank you for the PR! The changelog has not been updated, so here is a friendly reminder to check if you need to add an entry.',
+                      });

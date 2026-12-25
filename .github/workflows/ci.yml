@@ -1,0 +1,95 @@
+name: CI
+
+on:
+    push:
+        branches:
+            - main
+            - release/**
+        paths:
+            - backend/**
+            - frontend/**
+            - .github/actions/**
+            - .github/workflows/ci.yml
+    pull_request:
+        branches:
+            - main
+            - release/**
+        paths:
+            - backend/**
+            - frontend/**
+            - .github/actions/**
+            - .github/workflows/ci.yml
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+# Cancel superseded runs for the same ref so a fast-follow push does not queue
+# behind a stale one. Distinct pull requests use distinct refs and are
+# unaffected.
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    backend:
+        name: Python checks (${{ matrix.name }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        env:
+            PYTEST_ADDOPTS: "--color=yes"
+            UV_LOCKED: "1"
+        strategy:
+            # Report every failing check instead of cancelling the rest.
+            fail-fast: false
+            matrix:
+                include:
+                    - name: Lint (ruff)
+                      run: uv run ruff check --output-format=github .
+                    - name: Format check (ruff)
+                      run: uv run ruff format --check .
+                    - name: Type check (mypy)
+                      run: uv run mypy --show-error-codes --check-untyped-defs --config-file ./pyproject.toml .
+                    - name: Test (pytest)
+                      run: uv run coverage run -m pytest -v --benchmark-skip -W ignore::ResourceWarning
+        defaults:
+            run:
+                working-directory: backend
+        steps:
+            - uses: actions/checkout@v5
+
+            - name: Setup backend
+              uses: ./.github/actions/setup-backend
+
+            - name: ${{ matrix.name }}
+              run: ${{ matrix.run }}
+
+    frontend:
+        name: JavaScript checks (${{ matrix.name }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        strategy:
+            # Report every failing check instead of cancelling the rest.
+            fail-fast: false
+            matrix:
+                include:
+                    - name: Lint (ESLint)
+                      run: pnpm run lint:strict
+                    - name: Format check (Prettier)
+                      run: pnpm run format-check
+                    - name: Type check (tsc)
+                      run: pnpm run check-types
+                    - name: Build (Vite)
+                      run: pnpm run build
+        defaults:
+            run:
+                working-directory: frontend
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v5
+
+            - name: Setup frontend
+              uses: ./.github/actions/setup-frontend
+
+            - name: ${{ matrix.name }}
+              run: ${{ matrix.run }}
