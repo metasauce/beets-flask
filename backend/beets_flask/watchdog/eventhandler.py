@@ -38,6 +38,7 @@ EVENT_TYPE_MOVED = "moved"
 EVENT_TYPE_DELETED = "deleted"
 EVENT_TYPE_CREATED = "created"
 EVENT_TYPE_MODIFIED = "modified"
+EVENT_TYPE_ATTRIB = "attrib"
 EVENT_TYPE_CLOSED = "closed"
 EVENT_TYPE_OPENED = "opened"
 EVENT_TYPE_CLOSED_NO_WRITE = "closed_no_write"
@@ -54,6 +55,7 @@ class AIOEventHandler:
             EVENT_TYPE_MOVED: self.on_moved,
             EVENT_TYPE_CREATED: self.on_created,
             EVENT_TYPE_DELETED: self.on_deleted,
+            EVENT_TYPE_ATTRIB: self.on_attrib,
             EVENT_TYPE_CLOSED: self.on_closed,
             EVENT_TYPE_OPENED: self.on_opened,
             EVENT_TYPE_CLOSED_NO_WRITE: self.on_closed_no_write,
@@ -74,6 +76,9 @@ class AIOEventHandler:
     async def on_modified(self, event: DirModifiedEvent | FileModifiedEvent):
         pass
 
+    async def on_attrib(self, event: FileSystemEvent):
+        pass
+
     async def on_closed(self, event: FileClosedEvent):
         pass
 
@@ -84,9 +89,10 @@ class AIOEventHandler:
         pass
 
     def dispatch(self, event: FileSystemEvent):
-        handler = self._method_map[event.event_type]
+        handler = self._method_map.get(event.event_type)
         self._loop.call_soon_threadsafe(self._ensure_future, self.on_any_event(event))
-        self._loop.call_soon_threadsafe(self._ensure_future, handler(event))
+        if handler is not None:
+            self._loop.call_soon_threadsafe(self._ensure_future, handler(event))
 
 
 class AIOWatchdog:
