@@ -92,9 +92,11 @@ class TaskStateMapper(DBMapper[TaskState, TaskStateInDb]):
 
         # Set candidate of beets_task
         obj.task.candidates = [c.match for c in obj.candidate_states]
+        self._share_items(obj)
         return obj
 
-    def _to_db(self, obj: TaskState, ctx: Context) -> TaskStateInDb:
+    @staticmethod
+    def _share_items(obj: TaskState) -> None:
         # Ensure task.items and all candidate mapping keys share identity.
         # Beets mutates only match.items (via imported_items()) during import,
         # and DB roundtrips produce divergent Item objects. Collapse all
@@ -104,10 +106,7 @@ class TaskStateMapper(DBMapper[TaskState, TaskStateInDb]):
                 if not isinstance(cs.match, BeetsAlbumMatch):
                     continue
                 for match_item in cs.match.mapping.keys():
-                    if (
-                        match_item.track == task_item.track
-                        and match_item.title == task_item.title
-                    ):
+                    if match_item.path == task_item.path:
                         obj.task.items[idx] = match_item
                         break
                 else:
@@ -122,13 +121,15 @@ class TaskStateMapper(DBMapper[TaskState, TaskStateInDb]):
             new_map = {}
             for mi, track in cs.match.mapping.items():
                 for ti in obj.task.items:
-                    if mi.track == ti.track and mi.title == ti.title:
+                    if mi.path == ti.path:
                         new_map[ti] = track
                         break
                 else:
                     new_map[mi] = track
             cs.match.mapping = new_map
 
+    def _to_db(self, obj: TaskState, ctx: Context) -> TaskStateInDb:
+        self._share_items(obj)
         if hasattr(obj.task, "old_paths"):
             old_paths = obj.task.old_paths
         else:
